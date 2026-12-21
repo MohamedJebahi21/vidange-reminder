@@ -1,6 +1,59 @@
 import Foundation
 
 enum MaintenanceCalculator {
+    struct Forecast: Identifiable {
+        var id: String { vehicle.id }
+        let vehicle: Vehicle
+        let summary: MaintenanceSummary
+    }
+    struct VehicleCosts: Identifiable {
+        var id: String { vehicle.id }
+        let vehicle: Vehicle
+        let services: Int
+        let total: Double
+    }
+
+    static func serviceQueue(state: AppState, now: Date = Date()) -> [Forecast] {
+        func priority(_ status: MaintenanceStatus) -> Int {
+            switch status {
+            case .overdue: return 0
+            case .approaching: return 1
+            case .upToDate: return 2
+            }
+        }
+        return state.vehicles.filter { $0.fuel != .electric }.map { vehicle in
+            Forecast(vehicle: vehicle, summary: summary(for: vehicle, records: state.records, now: now,
+                kmFirstThreshold: state.reminders.kmFirst, daysBeforeThreshold: state.reminders.daysBefore))
+        }.sorted {
+            let left = (priority($0.summary.status), $0.summary.remainingDays, $0.summary.remainingKm, $0.vehicle.id)
+            let right = (priority($1.summary.status), $1.summary.remainingDays, $1.summary.remainingKm, $1.vehicle.id)
+            return left < right
+        }
+    }
+
+    static func vehicleCosts(state: AppState) -> [VehicleCosts] {
+        state.vehicles.compactMap { vehicle in
+            let records = state.records.filter { $0.vehicleId == vehicle.id }
+            guard !records.isEmpty else { return nil }
+            return VehicleCosts(vehicle: vehicle, services: records.count, total: records.compactMap(\.cost).reduce(0, +))
+        }.sorted { $0.total == $1.total ? $0.vehicle.id < $1.vehicle.id : $0.total > $1.total }
+    }
+    struct MonthlyCost: Identifiable {
+        var id: Date { month }
+        let month: Date
+        let amount: Double
+    }
+
+    static func monthlyCosts(records: [MaintenanceRecord], now: Date = Date()) -> [MonthlyCost] {
+        let calendar = Self.calendar
+        let current = calendar.dateInterval(of: .month, for: now)?.start ?? now
+        return (0..<6).reversed().compactMap { offset in
+            guard let month = calendar.date(byAdding: .month, value: -offset, to: current) else { return nil }
+            let amount = records.filter { calendar.isDate($0.date, equalTo: month, toGranularity: .month) }
+                .compactMap(\.cost).reduce(0, +)
+            return MonthlyCost(month: month, amount: amount)
+        }
+    }
     // Use Gregorian calendar days, matching Android's LocalDate calculations.
     static var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -69,5 +122,76 @@ enum MaintenanceCalculator {
             progress: progress,
             status: status
         )
+    }
+}
+
+struct LocalReminderPlan: Equatable {
+    enum Kind: String { case kmFirst, kmSecond, kmDue, dateApproaching, dateDue, overdue, mileageCheck }
+    let key: String
+    let vehicleId: String
+    let kind: Kind
+    let threshold: Int
+    let fireDate: Date
+}
+
+enum LocalReminderPlanner {
+    static let limit = 60
+
+    static func plan(state: AppState, now: Date = Date(), calendar: Calendar = MaintenanceCalculator.calendar,
+                     delivered: Set<String> = []) -> [LocalReminderPlan] {
+        guard state.reminders.localEnabled else { return [] }
+        let first = max(0, max(state.reminders.kmFirst, state.reminders.kmSecond))
+        let second = max(0, min(state.reminders.kmFirst, state.reminders.kmSecond))
+        let days = max(0, state.reminders.daysBefore)
+        let today = calendar.startOfDay(for: now)
+        func atNine(_ day: Date) -> Date {
+            calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
+        }
+        func addingDays(_ count: Int, to day: Date) -> Date {
+            calendar.date(byAdding: .day, value: count, to: day) ?? day
+        }
+        var plans: [LocalReminderPlan] = []
+        for vehicle in state.vehicles where vehicle.fuel != .electric && vehicle.kmInterval > 0 && vehicle.monthInterval > 0 &&
+            !(state.disabledReminderVehicleIds?.contains(vehicle.id) ?? false) {
+            let summary = MaintenanceCalculator.summary(for: vehicle, records: state.records, now: now,
+                kmFirstThreshold: first, daysBeforeThreshold: days)
+            let cycle = [summary.latest?.id ?? CalendarDay.string(from: vehicle.createdAt),
+                summary.latest.map { CalendarDay.string(from: $0.date) } ?? "",
+                String(summary.latest?.mileage ?? vehicle.initialMileage),
+                String(vehicle.kmInterval), String(vehicle.monthInterval)].joined(separator: "|")
+            func add(_ kind: LocalReminderPlan.Kind, _ date: Date, _ threshold: Int = 0) {
+                let key = "\(vehicle.id)|\(cycle)|\(kind.rawValue)|\(threshold)"
+                guard kind == .mileageCheck || !delivered.contains(key) else { return }
+                plans.append(LocalReminderPlan(key: key, vehicleId: vehicle.id, kind: kind, threshold: threshold,
+                    fireDate: max(date, now.addingTimeInterval(2))))
+            }
+            if state.reminders.mileagePrompts == true {
+                let weekday = calendar.component(.weekday, from: today)
+                let daysUntilMonday = (2 - weekday + 7) % 7
+                var monday = addingDays(daysUntilMonday, to: today)
+                if atNine(monday) <= now { monday = addingDays(7, to: monday) }
+                add(.mileageCheck, atNine(monday))
+            }
+            let due = calendar.startOfDay(for: summary.nextDate)
+            let overdue = addingDays(1, to: due)
+            if summary.remainingKm < 0 || overdue <= today {
+                add(.overdue, now)
+            } else if summary.remainingKm == 0 {
+                add(.kmDue, now)
+                add(.overdue, min(atNine(addingDays(1, to: today)), atNine(overdue)))
+            } else if due <= today {
+                add(.dateDue, now)
+                add(.overdue, atNine(overdue))
+            } else {
+                if first > 0 && summary.remainingKm <= first { add(.kmFirst, now, first) }
+                if second > 0 && second != first && summary.remainingKm <= second { add(.kmSecond, now, second) }
+                if days > 0 { add(.dateApproaching, atNine(addingDays(-days, to: due)), days) }
+                add(.dateDue, atNine(due))
+                add(.overdue, atNine(overdue))
+            }
+        }
+        return Array(plans.sorted {
+            $0.fireDate == $1.fireDate ? $0.key < $1.key : $0.fireDate < $1.fireDate
+        }.prefix(limit))
     }
 }

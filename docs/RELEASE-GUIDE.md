@@ -1,0 +1,26 @@
+# Release guide
+
+## Verification
+
+1. Run `testDebugUnitTest assembleDebug` from `android/` using the Gradle wrapper.
+2. On macOS, run `swift test` from `ios/`, then build the `VidangeReminder` workspace for an iOS simulator.
+3. Review the native checks workflow in `.github/workflows/native-checks.yml`. It builds Android and iOS on GitHub runners.
+4. Exercise onboarding, multi-vehicle edits, backup import, notification taps, permissions, offline changes, language switching and large text on devices.
+
+## Android distribution
+
+The existing public APK is a debug-signed preview. Production distribution requires the project owner's established signing identity. A production build signed with a different identity cannot update the preview in place.
+
+Increment the version in `android/app/build.gradle.kts`. With the owner's release configuration available locally, build the intended release APK using `assembleRelease` and the Play Store bundle using `signedReleaseBundle`. Confirm that the APK is signed and installs on a physical device before attaching it to a versioned GitHub release. Keep signing material outside the repository.
+
+Publish the release notes and APK together. Update the pinned download and release card in `docs/index.html`, then verify the GitHub Pages deployment and download on a smartphone. The separate latest-release link always opens the newest published release.
+
+## iOS distribution
+
+Build and archive the workspace on macOS using the owner's Apple distribution account. Verify the intended version and test the resulting build through the appropriate Apple distribution channel.
+
+## Cloud and backups
+
+Cloud sync is optional. A migration in the repository does not establish deployment. Verify the intended environment separately before distributing a cloud-enabled build.
+
+Backup export contains vehicle and service information. Users choose the destination. Import merges records by stable ID and retains existing local versions on collisions. Reminder preferences for individual vehicles and weekly prompts are device-local and are not synchronized through cloud settings.

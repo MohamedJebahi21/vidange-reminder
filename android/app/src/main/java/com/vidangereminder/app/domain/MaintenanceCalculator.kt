@@ -10,6 +10,36 @@ import kotlin.math.max
 import kotlin.math.min
 
 object MaintenanceCalculator {
+    data class Forecast(val vehicle: Vehicle, val summary: MaintenanceSummary)
+    data class VehicleCosts(val vehicle: Vehicle, val services: Int, val total: Double)
+
+    fun serviceQueue(state: com.vidangereminder.app.model.AppState, today: LocalDate = LocalDate.now()): List<Forecast> =
+        state.vehicles.filter { it.fuel != com.vidangereminder.app.model.FuelType.ELECTRIC }
+            .map { Forecast(it, getSummary(it, state.records, today, state.reminders.kmFirst, state.reminders.daysBefore)) }
+            .sortedWith(compareBy<Forecast> {
+                when (it.summary.status) {
+                    MaintenanceStatus.OVERDUE -> 0
+                    MaintenanceStatus.APPROACHING -> 1
+                    MaintenanceStatus.UP_TO_DATE -> 2
+                }
+            }.thenBy { it.summary.remainingDays }.thenBy { it.summary.remainingKm }.thenBy { it.vehicle.id })
+
+    fun vehicleCosts(state: com.vidangereminder.app.model.AppState): List<VehicleCosts> =
+        state.vehicles.mapNotNull { vehicle ->
+            val records = state.records.filter { it.vehicleId == vehicle.id }
+            if (records.isEmpty()) null else VehicleCosts(vehicle, records.size, records.sumOf { it.cost ?: 0.0 })
+        }.sortedWith(compareByDescending<VehicleCosts> { it.total }.thenBy { it.vehicle.id })
+
+    data class MonthlyCost(val month: LocalDate, val amount: Double)
+
+    fun monthlyCosts(records: List<MaintenanceRecord>, today: LocalDate = LocalDate.now()): List<MonthlyCost> {
+        val current = today.withDayOfMonth(1)
+        val totals = records.filter { it.cost != null }.groupBy { LocalDate.parse(it.date).withDayOfMonth(1) }
+        return (5 downTo 0).map { offset ->
+            val month = current.minusMonths(offset.toLong())
+            MonthlyCost(month, totals[month].orEmpty().sumOf { it.cost ?: 0.0 })
+        }
+    }
 
     fun parseLocalDate(value: String): LocalDate {
         return LocalDate.parse(value)

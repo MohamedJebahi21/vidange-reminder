@@ -1,0 +1,147 @@
+package com.vidangereminder.app.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.vidangereminder.app.domain.MaintenanceCalculator
+import com.vidangereminder.app.model.AppState
+import com.vidangereminder.app.model.MaintenanceRecord
+import com.vidangereminder.app.ui.i18n.AppCopy
+import com.vidangereminder.app.ui.theme.LocalVidangePalette
+
+@Composable
+internal fun HistoryScreen(
+    state: AppState,
+    copy: AppCopy,
+    onAdd: () -> Unit,
+    onEdit: (MaintenanceRecord) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    val palette = LocalVidangePalette.current
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
+    var filterVehicleId by remember { mutableStateOf<String?>(null) }
+    val filtered = state.records
+        .filter { filterVehicleId == null || it.vehicleId == filterVehicleId }
+        .sortedByDescending { it.date }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(copy.history, color = palette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                if (state.vehicles.isNotEmpty()) {
+                    Button(
+                        onClick = onAdd,
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(copy.addChange)
+                    }
+                }
+            }
+        }
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(selected = filterVehicleId == null, onClick = { filterVehicleId = null }, label = { Text(copy.all) })
+                }
+                items(state.vehicles, key = { it.id }) { v ->
+                    FilterChip(selected = filterVehicleId == v.id, onClick = { filterVehicleId = v.id }, label = { Text(v.name) })
+                }
+            }
+        }
+        if (filtered.isEmpty()) {
+            item {
+                Surface(color = palette.panel, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, palette.border)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(copy.noHistory, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                        Text(copy.noHistoryBody, color = palette.textMuted, fontSize = 13.sp)
+                    }
+                }
+            }
+        } else {
+            items(filtered, key = { it.id }) { rec ->
+                val veh = state.vehicles.find { it.id == rec.vehicleId }
+                Surface(color = palette.panel, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, palette.border)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column {
+                                Text(formatDate(MaintenanceCalculator.parseLocalDate(rec.date), state.language), color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text("${veh?.name ?: "—"} · ${formatNum(rec.mileage, state.language)} ${copy.km}", color = palette.textMuted, fontSize = 13.sp)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(formatMoney(rec.cost, state.currency), color = palette.accent, fontWeight = FontWeight.Bold)
+                                IconButton(onClick = { onEdit(rec) }) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = copy.edit, tint = palette.textMuted)
+                                }
+                                IconButton(onClick = { pendingDelete = rec.id }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = copy.delete, tint = palette.danger)
+                                }
+                            }
+                        }
+                        val meta = listOfNotNull(
+                            rec.oilBrand.takeIf { it.isNotBlank() },
+                            rec.viscosity.takeIf { it.isNotBlank() },
+                            rec.garage.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ")
+                        if (meta.isNotBlank()) {
+                            Text(meta, color = palette.textMuted, fontSize = 12.sp)
+                        }
+                        if (rec.notes.isNotBlank()) {
+                            Text(rec.notes, color = palette.textPrimary, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    pendingDelete?.let { id ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(copy.delete) },
+            text = { Text(copy.deleteConfirm) },
+            confirmButton = { TextButton(onClick = { onDelete(id); pendingDelete = null }) { Text(copy.delete) } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(copy.cancel) } },
+        )
+    }
+}

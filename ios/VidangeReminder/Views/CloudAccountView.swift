@@ -58,8 +58,8 @@ struct CloudAccountView: View {
                     Button(text("Garder la version cloud", "Keep cloud version", "الاحتفاظ بالنسخة السحابية")) { cloud.resolve(conflict, local: false) }
                 }
             }
-            if let message = cloud.message { Section { Text(message).foregroundColor(.secondary) } }
-            if let error = cloud.error { Section { Text(error).foregroundColor(.red); Button(text("Réessayer", "Retry", "إعادة المحاولة")) { cloud.syncNow() } } }
+            if let message = cloud.message { Section { Text(localizedMessage(message)).foregroundColor(.secondary) } }
+            if let error = cloud.error { Section { Text(localizedMessage(error, error: true)).foregroundColor(.red); Button(text("Réessayer", "Retry", "إعادة المحاولة")) { cloud.syncNow() } } }
         }
         .disabled(cloud.busy)
         .overlay { if cloud.busy { ProgressView().padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
@@ -68,6 +68,16 @@ struct CloudAccountView: View {
             Button(text("Continuer", "Continue", "متابعة")) { cloud.useCloud() }
             Button(text("Annuler", "Cancel", "إلغاء"), role: .cancel) {}
         } message: { Text(text("Une copie locale est conservée avant le remplacement des données affichées.", "A local backup is kept before replacing the data shown on this device.", "يتم حفظ نسخة محلية قبل استبدال البيانات المعروضة على الجهاز.")) }
+    }
+    private func localizedMessage(_ message: String, error: Bool = false) -> String {
+        if store.state.language == .en { return message }
+        if error { return text("La synchronisation a échoué. Vérifiez la connexion et réessayez.", "", "فشلت المزامنة. تحقق من الاتصال وحاول مجددًا.") }
+        if message.hasPrefix("Check your email") { return text("Vérifiez votre e-mail pour confirmer votre compte.", "", "تحقق من بريدك لتأكيد الحساب.") }
+        if message.hasPrefix("If the address") { return text("Un e-mail de réinitialisation a été envoyé si le compte existe.", "", "إذا كان الحساب موجودًا فسيصلك بريد لإعادة التعيين.") }
+        if message.hasPrefix("Signed out") { return text("Déconnexion effectuée.", "", "تم تسجيل الخروج.") }
+        if message.hasPrefix("Password updated") { return text("Mot de passe modifié.", "", "تم تحديث كلمة المرور.") }
+        if message.contains("conflict") { return text("Des conflits nécessitent votre attention.", "", "توجد تعارضات تحتاج إلى مراجعة.") }
+        return text("Synchronisation terminée.", "", "اكتملت المزامنة.")
     }
     private func describe(_ row: CloudRow) -> String {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

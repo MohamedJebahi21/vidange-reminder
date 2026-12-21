@@ -1,5 +1,7 @@
 # AGENTS.md — Vidange Reminder (100% Native Android & iOS)
 
+Before changing code, read `docs/AGENT-GUIDE.md` and `docs/APPLICATION-AUDIT.md` for current architecture, verification limits and known cross-platform issues.
+
 ## Project Overview
 **Vidange Reminder** (`com.vidangereminder.app`) is a **100% native dual-platform mobile app** for tracking vehicle oil changes, mileage thresholds, service history, and local reminders:
 
@@ -23,7 +25,9 @@
 - `ui/theme/Theme.kt` — Dark (`#0C1110` / `#151D1A` / `#A8DDA9`) & Light (`#F4F7F2` / `#FFFFFF` / `#306A3D`) palettes
 - `ui/i18n/Copy.kt` — French (`fr`, default), English (`en`), Arabic (`ar`) localization
 - `ui/MainViewModel.kt` — `StateFlow<AppState>` state management + persistence + alarm reconciliation
-- `ui/screens/VidangeApp.kt` — Edge-to-edge Compose UI with Arabic RTL (`LayoutDirection.Rtl`), Onboarding, Dashboard, Vehicles, History, Settings, Reminders, Statistics, and `ModalBottomSheet` forms
+- `ui/screens/VidangeApp.kt` — Compose navigation, state collection and sheet routing
+- `ui/screens/HomeScreens.kt`, `HistoryScreen.kt`, `SettingsScreens.kt`, `FormSheets.kt` — Native screens and forms
+- `ui/screens/BackupControls.kt` — Document export and merge import
 - `MainActivity.kt` — Edge-to-edge `ComponentActivity`, system bar theme sync, notification deep link
 - `android/app/src/test/.../MaintenanceLogicTest.kt` — JUnit unit tests for date math, status calculation, and reminder planning
 
@@ -34,7 +38,9 @@
 - `Data/AppStore.swift` — `@MainActor ObservableObject` with atomic JSON persistence + notification reconciliation
 - `Notifications/NotificationManager.swift` — `UNUserNotificationCenter` scheduling & permission flow (60-alarm cap)
 - `Theme/Theme.swift` — Matching dark/light color tokens
-- `Views/ContentView.swift` — `TabView` shell, Onboarding, Dashboard, Vehicles, History, Settings, and form sheets
+- `Views/ContentView.swift` — Tab shell and notification routing
+- `Views/DashboardViews.swift`, `SettingsViews.swift`, `FormSheets.swift` — Native screens, backup controls and forms
+- `Domain/MaintenanceCalculator.swift` — Maintenance summaries, local reminder planning and monthly costs
 - `Info.plist` & `Assets.xcassets/` — Bundle metadata (`fr`/`en`/`ar`), icons, and launch config
 
 ---

@@ -133,7 +133,7 @@ class CloudSyncEngine(private val api: SupabaseDataApi, private val journal: Syn
         val theme = runCatching { ThemeMode.valueOf(settings.optString("theme", fallback.theme.name.lowercase()).uppercase()) }.getOrDefault(fallback.theme)
         return fallback.copy(
             selectedVehicleId = settings.optString("selectedVehicleId").takeIf { it.isNotBlank() && it != "null" },
-            reminders = ReminderSettings(settings.optInt("kmFirst", fallback.reminders.kmFirst), settings.optInt("kmSecond", fallback.reminders.kmSecond), settings.optInt("daysBefore", fallback.reminders.daysBefore), settings.optBoolean("localEnabled", fallback.reminders.localEnabled)),
+            reminders = fallback.reminders.copy(kmFirst = settings.optInt("kmFirst", fallback.reminders.kmFirst), kmSecond = settings.optInt("kmSecond", fallback.reminders.kmSecond), daysBefore = settings.optInt("daysBefore", fallback.reminders.daysBefore), localEnabled = settings.optBoolean("localEnabled", fallback.reminders.localEnabled)),
             theme = theme, language = lang, currency = settings.optString("currency", fallback.currency),
             onboardingDone = settings.optBoolean("onboardingDone", fallback.onboardingDone),
         )

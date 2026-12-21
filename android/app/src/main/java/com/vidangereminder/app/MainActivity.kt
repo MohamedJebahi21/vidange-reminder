@@ -67,7 +67,8 @@ class MainActivity : ComponentActivity() {
         }
         val vehicleId = intent?.getStringExtra(ReminderScheduler.EXTRA_VEHICLE_ID)
         if (!vehicleId.isNullOrBlank()) {
-            viewModel.selectVehicle(vehicleId)
+            viewModel.openReminder(vehicleId)
+            intent.removeExtra(ReminderScheduler.EXTRA_VEHICLE_ID)
         }
     }
 }

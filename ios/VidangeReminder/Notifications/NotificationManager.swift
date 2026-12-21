@@ -3,13 +3,28 @@ import UserNotifications
 
 final class VidangeNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static let shared = VidangeNotificationDelegate()
+    private static let pendingKey = "vidange.pending.notification.vehicle"
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+    static func takeVehicle() -> String? {
+        let defaults = UserDefaults.standard
+        let id = defaults.string(forKey: pendingKey)
+        defaults.removeObject(forKey: pendingKey)
+        return id
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .sound, .badge])
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        NotificationCenter.default.post(name: .vidangeReminderOpened, object: nil, userInfo: response.notification.request.content.userInfo)
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if let id = response.notification.request.content.userInfo["vehicleId"] as? String {
+            UserDefaults.standard.set(id, forKey: Self.pendingKey)
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .vidangeReminderOpened, object: nil)
+            }
+        }
         completionHandler()
     }
 }
@@ -18,87 +33,78 @@ extension Notification.Name {
     static let vidangeReminderOpened = Notification.Name("VidangeReminderOpened")
 }
 
+@MainActor
 enum NotificationManager {
-    private static let appTag = "vidange-reminder"
+    private static let appTag = "vidange-reminder."
     private static let deliveredKey = "vidange.delivered.reminders"
-    private static let maxPending = 60
+    private static var revision = 0
 
     static func requestPermission() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
     }
 
     static func reconcile(state: AppState) {
-        let center = UNUserNotificationCenter.current()
-        syncDelivered(center: center) {
-            center.getPendingNotificationRequests { requests in
-                let owned = requests.filter { $0.identifier.hasPrefix("\(appTag).") }.map(\.identifier)
-                center.removePendingNotificationRequests(withIdentifiers: owned)
-                guard state.reminders.localEnabled else { return }
-                center.getNotificationSettings { settings in
-                    guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
-                    schedule(state: state, center: center)
-                }
+        revision += 1
+        let current = revision
+        Task { @MainActor in
+            let center = UNUserNotificationCenter.current()
+            let delivered = await center.deliveredNotifications()
+            var keys = UserDefaults.standard.stringArray(forKey: deliveredKey) ?? []
+            for notification in delivered where notification.request.identifier.hasPrefix(appTag) {
+                let key = String(notification.request.identifier.dropFirst(appTag.count))
+                if !keys.contains(key) { keys.append(key) }
             }
-        }
-    }
-
-    private static func syncDelivered(center: UNUserNotificationCenter, completion: @escaping () -> Void) {
-        center.getDeliveredNotifications { notifications in
-            var delivered = UserDefaults.standard.stringArray(forKey: deliveredKey) ?? []
-            for notification in notifications where notification.request.identifier.hasPrefix("\(appTag).") {
-                let key = String(notification.request.identifier.dropFirst(appTag.count + 1))
-                if !delivered.contains(key) { delivered.append(key) }
-            }
-            UserDefaults.standard.set(Array(delivered.suffix(300)), forKey: deliveredKey)
-            completion()
-        }
-    }
-
-    private static func schedule(state: AppState, center: UNUserNotificationCenter) {
-        let now = Date()
-        let first = max(0, max(state.reminders.kmFirst, state.reminders.kmSecond))
-        let second = max(0, min(state.reminders.kmFirst, state.reminders.kmSecond))
-        let daysBefore = max(0, state.reminders.daysBefore)
-        var count = 0
-        let delivered = Set(UserDefaults.standard.stringArray(forKey: deliveredKey) ?? [])
-
-        for vehicle in state.vehicles where vehicle.fuel != .electric && vehicle.kmInterval > 0 && vehicle.monthInterval > 0 {
-            if count >= maxPending { break }
-            let summary = MaintenanceCalculator.summary(for: vehicle, records: state.records, now: now, kmFirstThreshold: first, daysBeforeThreshold: daysBefore)
-            let cycle = "\(summary.latest?.id ?? vehicle.createdAt.timeIntervalSince1970)|\(summary.latest?.date.timeIntervalSince1970 ?? 0)|\(summary.latest?.mileage ?? vehicle.initialMileage)|\(vehicle.kmInterval)|\(vehicle.monthInterval)"
-            let titleApproaching = state.language == .fr ? "Vidange bientôt" : (state.language == .ar ? "اقترب موعد تغيير الزيت" : "Oil change coming up")
-            let titleDue = state.language == .fr ? "Vidange à effectuer" : (state.language == .ar ? "حان موعد تغيير الزيت" : "Oil change due")
-            let titleOverdue = state.language == .fr ? "Vidange en retard" : (state.language == .ar ? "تغيير الزيت متأخر" : "Oil change overdue")
-
-            func enqueue(kind: String, threshold: Int = 0, title: String, body: String, at date: Date) {
-                guard count < maxPending else { return }
-                let key = "\(vehicle.id)|\(cycle)|\(kind)|\(threshold)"
-                guard !delivered.contains(key) else { return }
-                let fireDate = max(date, now.addingTimeInterval(3))
+            guard current == revision else { return }
+            UserDefaults.standard.set(Array(keys.suffix(300)), forKey: deliveredKey)
+            let pending = await center.pendingNotificationRequests()
+            guard current == revision else { return }
+            center.removePendingNotificationRequests(withIdentifiers: pending.filter { $0.identifier.hasPrefix(appTag) }.map(\.identifier))
+            let settings = await center.notificationSettings()
+            guard current == revision, state.reminders.localEnabled,
+                  settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+            let plans = LocalReminderPlanner.plan(state: state, delivered: Set(keys))
+            for plan in plans {
+                guard current == revision, let vehicle = state.vehicles.first(where: { $0.id == plan.vehicleId }) else { return }
                 let content = UNMutableNotificationContent()
-                content.title = title
-                content.body = body
-                content.sound = .default
-                content.userInfo = ["vehicleId": vehicle.id, "reminderKey": key]
-                let calendar = Calendar(identifier: .gregorian)
-                let comps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
-                let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
-                center.add(UNNotificationRequest(identifier: "\(appTag).\(key)", content: content, trigger: trigger))
-                count += 1
-            }
-
-            if summary.remainingKm <= 0 || summary.nextDate <= now {
-                enqueue(kind: "overdue", title: titleOverdue, body: "\(vehicle.name) — \(titleOverdue)", at: now.addingTimeInterval(5))
-            } else {
-                if first > 0 && summary.remainingKm <= first { enqueue(kind: "km", threshold: first, title: titleApproaching, body: "\(vehicle.name) — \(first) km", at: now.addingTimeInterval(5)) }
-                if second > 0 && second != first && summary.remainingKm <= second { enqueue(kind: "km", threshold: second, title: titleApproaching, body: "\(vehicle.name) — \(second) km", at: now.addingTimeInterval(8)) }
-                if daysBefore > 0 {
-                    let approDate = Calendar.current.date(byAdding: .day, value: -daysBefore, to: summary.nextDate) ?? summary.nextDate
-                    enqueue(kind: "date-approaching", threshold: daysBefore, title: titleApproaching, body: "\(vehicle.name) — \(titleApproaching)", at: approDate)
+                let title: String
+                switch plan.kind {
+                case .kmFirst, .kmSecond, .dateApproaching:
+                    title = state.language.text("Vidange bientôt", "Oil change coming up", "اقترب موعد تغيير الزيت")
+                case .kmDue, .dateDue:
+                    title = state.language.text("Vidange à effectuer", "Oil change due", "حان موعد تغيير الزيت")
+                case .overdue:
+                    title = state.language.text("Vidange en retard", "Oil change overdue", "تغيير الزيت متأخر")
+                case .mileageCheck:
+                    title = state.language.text("Mettre à jour le kilométrage", "Update mileage", "تحديث المسافة")
                 }
-                enqueue(kind: "date-due", title: titleDue, body: "\(vehicle.name) — \(titleDue)", at: summary.nextDate)
-                let overdueDate = Calendar.current.date(byAdding: .day, value: 1, to: summary.nextDate) ?? summary.nextDate
-                enqueue(kind: "overdue", title: titleOverdue, body: "\(vehicle.name) — \(titleOverdue)", at: overdueDate)
+                content.title = title
+                content.body = plan.threshold > 0 && (plan.kind == .kmFirst || plan.kind == .kmSecond)
+                    ? "\(vehicle.name) — \(plan.threshold) km" : "\(vehicle.name) — \(title)"
+                content.sound = .default
+                content.userInfo = ["vehicleId": vehicle.id, "reminderKey": plan.key]
+                let delay = plan.fireDate.timeIntervalSinceNow
+                let trigger: UNNotificationTrigger
+                if plan.kind == .mileageCheck {
+                    var calendar = MaintenanceCalculator.calendar
+                    calendar.timeZone = .current
+                    var components = DateComponents()
+                    components.calendar = calendar
+                    components.timeZone = calendar.timeZone
+                    components.weekday = 2
+                    components.hour = 9
+                    components.minute = 0
+                    trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
+                } else if delay < 60 {
+                    trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, delay), repeats: false)
+                } else {
+                    var calendar = MaintenanceCalculator.calendar
+                    calendar.timeZone = .current
+                    var components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: plan.fireDate)
+                    components.calendar = calendar
+                    components.timeZone = calendar.timeZone
+                    trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+                }
+                try? await center.add(UNNotificationRequest(identifier: appTag + plan.key, content: content, trigger: trigger))
             }
         }
     }

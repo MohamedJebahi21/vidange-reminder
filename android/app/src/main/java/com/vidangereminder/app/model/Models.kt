@@ -19,10 +19,28 @@ enum class AppLanguage(val code: String, val displayName: String) {
     AR("ar", "العربية"),
 }
 
+fun FuelType.localizedLabel(language: AppLanguage): String = when (language) {
+    AppLanguage.EN -> label
+    AppLanguage.FR -> when (this) {
+        FuelType.PETROL -> "Essence"
+        FuelType.DIESEL -> "Diesel"
+        FuelType.HYBRID -> "Hybride"
+        FuelType.ELECTRIC -> "Électrique"
+        FuelType.LPG -> "GPL"
+    }
+    AppLanguage.AR -> when (this) {
+        FuelType.PETROL -> "بنزين"
+        FuelType.DIESEL -> "ديزل"
+        FuelType.HYBRID -> "هجين"
+        FuelType.ELECTRIC -> "كهربائي"
+        FuelType.LPG -> "غاز بترولي"
+    }
+}
+
 enum class MaintenanceStatus { UP_TO_DATE, APPROACHING, OVERDUE }
 
 enum class ReminderKind {
-    KM_FIRST, KM_SECOND, KM_DUE, DATE_APPROACHING, DATE_DUE, OVERDUE
+    KM_FIRST, KM_SECOND, KM_DUE, DATE_APPROACHING, DATE_DUE, OVERDUE, MILEAGE_CHECK
 }
 
 data class Vehicle(
@@ -60,6 +78,7 @@ data class ReminderSettings(
     val kmSecond: Int = 500,
     val daysBefore: Int = 30,
     val localEnabled: Boolean = true,
+    val mileagePrompts: Boolean = false,
 )
 
 data class AppState(
@@ -71,6 +90,7 @@ data class AppState(
     val language: AppLanguage = AppLanguage.FR,
     val currency: String = "TND",
     val onboardingDone: Boolean = false,
+    val disabledReminderVehicleIds: Set<String> = emptySet(),
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
 )
 
@@ -95,6 +115,6 @@ data class PlannedReminder(
     val kind: ReminderKind,
 )
 
-const val CURRENT_SCHEMA_VERSION = 2
+const val CURRENT_SCHEMA_VERSION = 3
 
 fun uid(prefix: String): String = "${prefix}_${UUID.randomUUID()}"

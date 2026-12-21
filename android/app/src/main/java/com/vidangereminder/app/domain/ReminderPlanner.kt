@@ -43,16 +43,19 @@ object ReminderPlanner {
                 ReminderKind.KM_FIRST, ReminderKind.KM_SECOND, ReminderKind.DATE_APPROACHING -> "Vidange bientôt"
                 ReminderKind.KM_DUE, ReminderKind.DATE_DUE -> "Vidange à effectuer"
                 ReminderKind.OVERDUE -> "Vidange en retard"
+                ReminderKind.MILEAGE_CHECK -> "Mettre à jour le kilométrage"
             }
             AppLanguage.EN -> when (kind) {
                 ReminderKind.KM_FIRST, ReminderKind.KM_SECOND, ReminderKind.DATE_APPROACHING -> "Oil change coming up"
                 ReminderKind.KM_DUE, ReminderKind.DATE_DUE -> "Oil change due"
                 ReminderKind.OVERDUE -> "Oil change overdue"
+                ReminderKind.MILEAGE_CHECK -> "Update mileage"
             }
             AppLanguage.AR -> when (kind) {
                 ReminderKind.KM_FIRST, ReminderKind.KM_SECOND, ReminderKind.DATE_APPROACHING -> "اقترب موعد تغيير الزيت"
                 ReminderKind.KM_DUE, ReminderKind.DATE_DUE -> "حان موعد تغيير الزيت"
                 ReminderKind.OVERDUE -> "تغيير الزيت متأخر"
+                ReminderKind.MILEAGE_CHECK -> "تحديث المسافة"
             }
         }
         val body = if (kind == ReminderKind.KM_FIRST || kind == ReminderKind.KM_SECOND) {
@@ -84,6 +87,7 @@ object ReminderPlanner {
             date.atTime(LocalTime.of(9, 0)).atZone(zone).toInstant().toEpochMilli()
 
         for (vehicle in state.vehicles) {
+            if (vehicle.id in state.disabledReminderVehicleIds) continue
             if (vehicle.fuel == com.vidangereminder.app.model.FuelType.ELECTRIC) continue
             if (vehicle.kmInterval <= 0 || vehicle.monthInterval <= 0) continue
             val summary = MaintenanceCalculator.getSummary(
@@ -105,6 +109,7 @@ object ReminderPlanner {
                 val settingsKey = when (kind) {
                     ReminderKind.KM_FIRST, ReminderKind.KM_SECOND -> threshold.toString()
                     ReminderKind.DATE_APPROACHING -> days.toString()
+                    ReminderKind.MILEAGE_CHECK -> threshold.toString()
                     else -> ""
                 }
                 val key = "${vehicle.id}:$cycle:${kind.name}:$settingsKey"
@@ -124,6 +129,14 @@ object ReminderPlanner {
             }
 
             val tomorrowMillis = toMillis(today.plusDays(1))
+            if (state.reminders.mileagePrompts) {
+                var monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                if (today.dayOfWeek != java.time.DayOfWeek.MONDAY) monday = monday.plusWeeks(1)
+                repeat(4) { week ->
+                    val day = monday.plusWeeks(week.toLong())
+                    add(ReminderKind.MILEAGE_CHECK, toMillis(day), day.toEpochDay().toInt())
+                }
+            }
             val dateOverdue = summary.nextDate.plusDays(1)
             val dateOverdueMillis = toMillis(dateOverdue)
             val dateDueMillis = toMillis(summary.nextDate)

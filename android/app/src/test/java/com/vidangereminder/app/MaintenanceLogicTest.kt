@@ -3,6 +3,7 @@ package com.vidangereminder.app
 import com.vidangereminder.app.domain.MaintenanceCalculator
 import com.vidangereminder.app.domain.ReminderPlanner
 import com.vidangereminder.app.domain.Validation
+import com.vidangereminder.app.domain.BackupMerger
 import com.vidangereminder.app.model.AppLanguage
 import com.vidangereminder.app.model.AppState
 import com.vidangereminder.app.model.MaintenanceRecord
@@ -17,6 +18,67 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 class MaintenanceLogicTest {
+
+    @Test
+    fun serviceQueue_ordersByUrgencyAndExcludesElectric() {
+        val base = Vehicle(id = "a", name = "A", brand = "A", model = "B", year = "2024",
+            createdAt = "2026-01-01", initialMileage = 0, currentMileage = 0, kmInterval = 10000, monthInterval = 12)
+        val state = AppState(vehicles = listOf(base, base.copy(id = "b", currentMileage = 11000),
+            base.copy(id = "c", fuel = com.vidangereminder.app.model.FuelType.ELECTRIC)))
+        assertEquals(listOf("b", "a"), MaintenanceCalculator.serviceQueue(state, LocalDate.of(2026, 2, 1)).map { it.vehicle.id })
+    }
+
+    @Test
+    fun vehicleCosts_groupsAndSortsRecordedSpending() {
+        val a = Vehicle(id = "a", name = "A", brand = "A", model = "B", year = "2024")
+        val b = a.copy(id = "b")
+        val records = listOf(
+            MaintenanceRecord(id = "1", vehicleId = "a", date = "2026-01-01", mileage = 10, cost = 10.0),
+            MaintenanceRecord(id = "2", vehicleId = "b", date = "2026-01-02", mileage = 20, cost = 30.0),
+            MaintenanceRecord(id = "3", vehicleId = "b", date = "2026-01-03", mileage = 30, cost = null)
+        )
+        val costs = MaintenanceCalculator.vehicleCosts(AppState(vehicles = listOf(a, b), records = records))
+        assertEquals(listOf("b", "a"), costs.map { it.vehicle.id })
+        assertEquals(2, costs.first().services)
+        assertEquals(30.0, costs.first().total, 0.001)
+    }
+
+    @Test
+    fun planner_respectsVehiclePreferencesAndWeeklyPrompts() {
+        val vehicle = Vehicle(id = "v", name = "Car", brand = "A", model = "B", year = "2024", createdAt = "2026-01-01")
+        val state = AppState(vehicles = listOf(vehicle),
+            reminders = com.vidangereminder.app.model.ReminderSettings(mileagePrompts = true))
+        val now = java.time.Instant.parse("2026-01-05T08:00:00Z").toEpochMilli()
+        val plans = ReminderPlanner.planReminders(state, now, ZoneId.of("UTC"))
+        assertEquals(4, plans.count { it.kind == ReminderKind.MILEAGE_CHECK })
+        assertTrue(ReminderPlanner.planReminders(state.copy(disabledReminderVehicleIds = setOf("v")), now, ZoneId.of("UTC")).isEmpty())
+    }
+
+    @Test
+    fun monthlyCosts_includesEmptyMonths() {
+        val record = MaintenanceRecord(id = "r", vehicleId = "v", date = "2026-01-05", mileage = 100, cost = 12.5)
+        val months = MaintenanceCalculator.monthlyCosts(listOf(record), LocalDate.of(2026, 1, 8))
+        assertEquals(6, months.size)
+        assertEquals(12.5, months.last().amount, 0.001)
+        assertEquals(0.0, months.first().amount, 0.001)
+    }
+
+    @Test
+    fun decimal_acceptsLocalSeparatorsAndRejectsInvalidValues() {
+        assertEquals(12.5, Validation.decimal("12,5")!!, 0.001)
+        assertEquals(12.5, Validation.decimal("١٢٫٥")!!, 0.001)
+        assertEquals(null, Validation.decimal("12x"))
+    }
+
+    @Test
+    fun backupMerge_keepsLocalVersionsAndAddsNewVehicles() {
+        val vehicle = Vehicle(id = "v1", name = "Local", brand = "A", model = "B", year = "2024")
+        val local = AppState(vehicles = listOf(vehicle))
+        val imported = AppState(vehicles = listOf(vehicle.copy(name = "Imported"), vehicle.copy(id = "v2")))
+        val merged = BackupMerger.merge(local, imported)
+        assertEquals(listOf("Local", "Local"), merged.vehicles.map { it.name })
+        assertEquals(listOf("v1", "v2"), merged.vehicles.map { it.id })
+    }
 
     @Test
     fun addCalendarMonths_clampsMonthEnd() {

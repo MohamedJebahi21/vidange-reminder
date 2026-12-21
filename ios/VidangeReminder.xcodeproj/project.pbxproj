@@ -21,6 +21,9 @@
 		100000000000000000000023 /* CloudAccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000023; };
 		100000000000000000000024 /* CloudAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000024; };
 		100000000000000000000025 /* BackgroundSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000025; };
+		100000000000000000000026 /* DashboardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000026 /* DashboardViews.swift */; };
+		100000000000000000000027 /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000027 /* SettingsViews.swift */; };
+		100000000000000000000028 /* FormSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000028 /* FormSheets.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -42,6 +45,9 @@
 		200000000000000000000023 /* CloudAccountStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudAccountStore.swift; sourceTree = "<group>"; };
 		200000000000000000000024 /* CloudAccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudAccountView.swift; sourceTree = "<group>"; };
 		200000000000000000000025 /* BackgroundSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSync.swift; sourceTree = "<group>"; };
+		200000000000000000000026 /* DashboardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardViews.swift; sourceTree = "<group>"; };
+		200000000000000000000027 /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
+		200000000000000000000028 /* FormSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormSheets.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -59,7 +65,7 @@
 		400000000000000000000008 /* Data */ = {isa = PBXGroup; children = (200000000000000000000025, 200000000000000000000023, 200000000000000000000022, 200000000000000000000021, 200000000000000000000020, 200000000000000000000004, 200000000000000000000005,); path = Data; sourceTree = "<group>"; };
 		400000000000000000000009 /* Notifications */ = {isa = PBXGroup; children = (200000000000000000000006,); path = Notifications; sourceTree = "<group>"; };
 		400000000000000000000010 /* Theme */ = {isa = PBXGroup; children = (200000000000000000000007,); path = Theme; sourceTree = "<group>"; };
-		400000000000000000000011 /* Views */ = {isa = PBXGroup; children = (200000000000000000000024, 200000000000000000000008,); path = Views; sourceTree = "<group>"; };
+		400000000000000000000011 /* Views */ = {isa = PBXGroup; children = (200000000000000000000026, 200000000000000000000027, 200000000000000000000028, 200000000000000000000024, 200000000000000000000008,); path = Views; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -75,7 +81,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		300000000000000000000003 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000025, 100000000000000000000024, 100000000000000000000023, 100000000000000000000022, 100000000000000000000021, 100000000000000000000020, 100000000000000000000001, 100000000000000000000002, 100000000000000000000003, 100000000000000000000004, 100000000000000000000005, 100000000000000000000006, 100000000000000000000007, 100000000000000000000008,); runOnlyForDeploymentPostprocessing = 0; };
+		300000000000000000000003 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000027, 100000000000000000000028, 100000000000000000000026, 100000000000000000000025, 100000000000000000000024, 100000000000000000000023, 100000000000000000000022, 100000000000000000000021, 100000000000000000000020, 100000000000000000000001, 100000000000000000000002, 100000000000000000000003, 100000000000000000000004, 100000000000000000000005, 100000000000000000000006, 100000000000000000000007, 100000000000000000000008,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */

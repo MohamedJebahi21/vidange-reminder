@@ -144,6 +144,7 @@ enum CloudMapping {
         if let s = rows.values.first(where: { $0.entity == "app_settings" && $0.row.isLive })?.row["settings"]?.object {
             state.selectedVehicleId = s["selectedVehicleId"]?.text
             state.reminders = ReminderSettings(kmFirst: s.integer("kmFirst", 1000), kmSecond: s.integer("kmSecond", 500), daysBefore: s.integer("daysBefore", 30), localEnabled: s.flag("localEnabled", true))
+            state.reminders.mileagePrompts = fallback.reminders.mileagePrompts
             state.theme = ThemeMode(rawValue: s.text("theme")) ?? fallback.theme
             state.language = AppLanguage(rawValue: s.text("language")) ?? fallback.language
             state.currency = s.text("currency", fallback.currency)

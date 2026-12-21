@@ -36,5 +36,10 @@ The package tests cover the shared domain and cloud model logic. The Xcode build
 ## Branding
 `assets/logo.png` is the source artwork. Android launcher resources live in `android/app/src/main/res/mipmap-*` and use the emblem for adaptive icons. The iOS icon lives in `ios/VidangeReminder/Assets.xcassets/AppIcon.appiconset/`.
 
-See `AGENTS.md` for full architecture and engineering guidelines.
+## Engineering documentation
 
+- [Application audit](docs/APPLICATION-AUDIT.md) — findings, verification status and improvement roadmap.
+- [Agent engineering guide](docs/AGENT-GUIDE.md) — architecture, platform checks and release workflow.
+- [Implementation checklist](IMPLEMENTATION-PLAN.md) — completed source changes and remaining verification.
+- [Release guide](docs/RELEASE-GUIDE.md) — versioning and distribution steps.
+- [AGENTS.md](AGENTS.md) — project rules and native architecture.

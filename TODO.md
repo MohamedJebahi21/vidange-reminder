@@ -1,5 +1,7 @@
 # Vidange Reminder production hardening
 
+Historical migration checklist. For current findings and priorities, see [Application audit](docs/APPLICATION-AUDIT.md).
+
 This checklist records the current native migration state. [x] means implemented in source; Windows validation limits are called out explicitly.
 
 ## P0 — must fix
@@ -36,4 +38,3 @@ This checklist records the current native migration state. [x] means implemented
 - [ ] Add export/import and optional encrypted local storage.
 - [ ] Add accessibility and RTL screenshot checks on both platforms.
 - [x] Remove the project compiler deprecations fixed in this pass; Gradle itself still reports upstream deprecation warnings that should be revisited during the next toolchain upgrade.
-

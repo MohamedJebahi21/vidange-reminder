@@ -35,6 +35,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.max
 import com.vidangereminder.app.domain.Validation
+import com.vidangereminder.app.domain.BackupMerger
 
 data class CloudAccountUiState(
     val configured: Boolean,
@@ -68,6 +69,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     private val _state = runtime.state
     val state: StateFlow<AppState> = _state.asStateFlow()
+    private val _reminderRoute = MutableStateFlow<String?>(null)
+    val reminderRoute: StateFlow<String?> = _reminderRoute.asStateFlow()
+
+    fun openReminder(vehicleId: String) {
+        if (_state.value.vehicles.any { it.id == vehicleId }) {
+            selectVehicle(vehicleId)
+            _reminderRoute.value = vehicleId
+        }
+    }
+
+    fun clearReminderRoute() { _reminderRoute.value = null }
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
     private val _cloud = MutableStateFlow(CloudAccountUiState(SupabaseConfig.isConfigured, sessionStore.load()?.email))
@@ -106,6 +118,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearError() { _error.value = null }
 
+    fun exportBackup(): String = repository.encode(_state.value)
+
+    fun importBackup(text: String): Boolean = updateState { current ->
+        BackupMerger.merge(current, repository.decode(text))
+    }
+
     fun reconcileReminders() {
         ReminderScheduler.reconcile(getApplication(), _state.value, repository)
     }
@@ -139,8 +157,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             current.copy(
                 vehicles = remaining,
                 records = current.records.filterNot { it.vehicleId == id },
+                disabledReminderVehicleIds = current.disabledReminderVehicleIds - id,
                 selectedVehicleId = if (current.selectedVehicleId == id) remaining.firstOrNull()?.id else current.selectedVehicleId,
             )
+        }
+    }
+
+    fun setVehicleReminders(id: String, enabled: Boolean) {
+        updateState { current ->
+            if (enabled) current.copy(disabledReminderVehicleIds = current.disabledReminderVehicleIds - id)
+            else current.copy(disabledReminderVehicleIds = current.disabledReminderVehicleIds + id)
         }
     }
 

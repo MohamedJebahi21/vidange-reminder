@@ -1,19 +1,11 @@
 import Foundation
 import Combine
+import SwiftUI
 
 @MainActor
 final class AppStore: ObservableObject {
-    @Published var state: AppState {
-        didSet {
-            if !applyingCloud {
-                save()
-                cloud?.recordLocalChange(old: oldValue, new: state)
-            }
-            NotificationManager.reconcile(state: state)
-        }
-    }
+    @Published private(set) var state: AppState
     @Published private(set) var error: String?
-    private var applyingCloud = false
     var cloud: CloudAccountStore!
 
     private let fileURL: URL
@@ -33,22 +25,39 @@ final class AppStore: ObservableObject {
 
     private static func load(from url: URL, backup: URL) -> AppState {
         let decoder = JSONDecoder()
-        if let data = try? Data(contentsOf: url), let decoded = try? decoder.decode(AppState.self, from: data), decoded.schemaVersion <= 2 {
+        if let data = try? Data(contentsOf: url), let decoded = try? decoder.decode(AppState.self, from: data), decoded.schemaVersion <= 3 {
             return decoded
         }
-        if let data = try? Data(contentsOf: backup), let decoded = try? decoder.decode(AppState.self, from: data), decoded.schemaVersion <= 2 {
+        if let data = try? Data(contentsOf: backup), let decoded = try? decoder.decode(AppState.self, from: data), decoded.schemaVersion <= 3 {
             return decoded
         }
         return AppState()
     }
 
-    private func save() {
-        do { try persist(state) } catch { self.error = "save_failed" }
+    @discardableResult
+    func update(_ change: (inout AppState) -> Void) -> Bool {
+        let old = state
+        var next = old
+        change(&next)
+        next.reminders.kmSecond = min(next.reminders.kmFirst, next.reminders.kmSecond)
+        guard next != old else { return true }
+        do { try persist(next) } catch { self.error = "save_failed"; return false }
+        state = next
+        cloud?.recordLocalChange(old: old, new: next)
+        NotificationManager.reconcile(state: next)
+        error = nil
+        return true
+    }
+
+    func binding<Value>(_ path: WritableKeyPath<AppState, Value>) -> Binding<Value> {
+        Binding(get: { self.state[keyPath: path] }, set: { value in
+            self.update { $0[keyPath: path] = value }
+        })
     }
 
     private func persist(_ value: AppState) throws {
         var snapshot = value
-        snapshot.schemaVersion = 2
+        snapshot.schemaVersion = 3
         let data = try JSONEncoder().encode(snapshot)
             if FileManager.default.fileExists(atPath: fileURL.path) {
                 try? FileManager.default.removeItem(at: backupURL)
@@ -66,70 +75,126 @@ final class AppStore: ObservableObject {
               ["TND", "EUR", "USD"].contains(value.currency)
         else { throw CloudError.invalid("Invalid cloud data was rejected. Device data is unchanged.") }
         try persist(value)
-        applyingCloud = true
         state = value
-        applyingCloud = false
+        NotificationManager.reconcile(state: value)
     }
 
     func clearError() { error = nil }
 
+    func exportBackup() throws -> Data {
+        var snapshot = state
+        snapshot.ownerId = nil
+        snapshot.schemaVersion = 3
+        return try JSONEncoder().encode(snapshot)
+    }
+
+    func mergeBackup(_ data: Data) -> Bool {
+        guard let imported = try? JSONDecoder().decode(AppState.self, from: data),
+              imported.schemaVersion <= 3, validBackup(imported) else { return false }
+        var merged = state
+        var vehicleIds = Set(merged.vehicles.map(\.id))
+        var recordIds = Set(merged.records.map(\.id))
+        merged.vehicles += imported.vehicles.filter { vehicleIds.insert($0.id).inserted }
+        merged.records += imported.records.filter { recordIds.insert($0.id).inserted }
+        merged.onboardingDone = merged.onboardingDone || !merged.vehicles.isEmpty
+        guard validBackup(merged) else { return false }
+        return update { $0 = merged }
+    }
+
+    private func validBackup(_ value: AppState) -> Bool {
+        let calendar = MaintenanceCalculator.calendar
+        let today = calendar.startOfDay(for: Date())
+        guard Set(value.vehicles.map(\.id)).count == value.vehicles.count,
+              Set(value.records.map(\.id)).count == value.records.count,
+              value.vehicles.allSatisfy({ v in
+                  !v.id.isEmpty && !v.name.isEmpty && !v.brand.isEmpty && !v.model.isEmpty &&
+                  (0...10_000_000).contains(v.initialMileage) && (0...10_000_000).contains(v.currentMileage) &&
+                  (500...100_000).contains(v.kmInterval) && (1...120).contains(v.monthInterval)
+              }),
+              (0...100_000).contains(value.reminders.kmFirst),
+              (0...value.reminders.kmFirst).contains(value.reminders.kmSecond),
+              (0...365).contains(value.reminders.daysBefore),
+              ["TND", "EUR", "USD"].contains(value.currency) else { return false }
+        return value.records.allSatisfy { r in
+            let day = calendar.startOfDay(for: r.date)
+            return !r.id.isEmpty && value.vehicles.contains(where: { $0.id == r.vehicleId && $0.fuel != .electric }) &&
+                (0...10_000_000).contains(r.mileage) && day <= today &&
+                (r.cost == nil || (r.cost!.isFinite && (0...9_999_999.999).contains(r.cost!))) &&
+                !value.records.contains(where: { other in
+                    guard other.vehicleId == r.vehicleId && other.id != r.id else { return false }
+                    let otherDay = calendar.startOfDay(for: other.date)
+                    return (otherDay < day && other.mileage > r.mileage) || (otherDay > day && other.mileage < r.mileage)
+                })
+        }
+    }
+
     func upsertVehicle(_ vehicle: Vehicle, correction: Bool = false) -> Bool {
         guard validateVehicle(vehicle, correction: correction) else { return false }
-        if let idx = state.vehicles.firstIndex(where: { $0.id == vehicle.id }) {
-            state.vehicles[idx] = vehicle
-        } else {
-            state.vehicles.append(vehicle)
+        return update { next in
+            if let idx = next.vehicles.firstIndex(where: { $0.id == vehicle.id }) {
+                next.vehicles[idx] = vehicle
+            } else { next.vehicles.append(vehicle) }
+            next.selectedVehicleId = next.selectedVehicleId ?? vehicle.id
+            next.onboardingDone = true
         }
-        state.selectedVehicleId = state.selectedVehicleId ?? vehicle.id
-        state.onboardingDone = true
-        error = nil
-        return true
     }
 
     func deleteVehicle(id: String) {
-        state.vehicles.removeAll { $0.id == id }
-        state.records.removeAll { $0.vehicleId == id }
-        if state.selectedVehicleId == id {
-            state.selectedVehicleId = state.vehicles.first?.id
+        update { next in
+            next.vehicles.removeAll { $0.id == id }
+            next.records.removeAll { $0.vehicleId == id }
+            next.disabledReminderVehicleIds?.remove(id)
+            if next.selectedVehicleId == id { next.selectedVehicleId = next.vehicles.first?.id }
+        }
+    }
+
+    func setVehicleReminders(_ id: String, enabled: Bool) {
+        update { next in
+            var ids = next.disabledReminderVehicleIds ?? []
+            if enabled { ids.remove(id) } else { ids.insert(id) }
+            next.disabledReminderVehicleIds = ids
         }
     }
 
     func upsertRecord(_ record: MaintenanceRecord) -> Bool {
         guard validateRecord(record) else { return false }
-        if let idx = state.records.firstIndex(where: { $0.id == record.id }) {
-            state.records[idx] = record
-        } else {
-            state.records.append(record)
+        return update { next in
+            if let idx = next.records.firstIndex(where: { $0.id == record.id }) {
+                next.records[idx] = record
+            } else { next.records.append(record) }
+            if let idx = next.vehicles.firstIndex(where: { $0.id == record.vehicleId }) {
+                next.vehicles[idx].currentMileage = max(next.vehicles[idx].currentMileage, record.mileage)
+            }
         }
-        if let vIdx = state.vehicles.firstIndex(where: { $0.id == record.vehicleId }) {
-            state.vehicles[vIdx].currentMileage = max(state.vehicles[vIdx].currentMileage, record.mileage)
-        }
-        error = nil
-        return true
     }
 
     func deleteRecord(id: String) {
-        state.records.removeAll { $0.id == id }
+        update { $0.records.removeAll { $0.id == id } }
     }
 
     func updateMileage(vehicleId: String, mileage: Int, correction: Bool = false) -> Bool {
         guard let vehicle = state.vehicles.first(where: { $0.id == vehicleId }) else { error = "vehicle"; return false }
         guard correction || mileage >= vehicle.currentMileage else { error = "correction"; return false }
         guard mileage >= 0 && mileage <= 10_000_000 else { error = "mileage"; return false }
-        if let idx = state.vehicles.firstIndex(where: { $0.id == vehicleId }) {
-            state.vehicles[idx].currentMileage = mileage
+        return update { next in
+            if let idx = next.vehicles.firstIndex(where: { $0.id == vehicleId }) {
+                next.vehicles[idx].currentMileage = mileage
+            }
         }
-        error = nil
-        return true
     }
 
     private func validateVehicle(_ vehicle: Vehicle, correction: Bool) -> Bool {
         let current = state.vehicles.first(where: { $0.id == vehicle.id })
+        let recordedMileage = state.records.filter { $0.vehicleId == vehicle.id }.map(\.mileage).max() ?? 0
         guard !vehicle.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !vehicle.brand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !vehicle.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let year = Int(vehicle.year), year >= 1900 && year <= Calendar.current.component(.year, from: Date()) + 1,
               vehicle.currentMileage >= 0 && vehicle.currentMileage <= 10_000_000,
+              (0...10_000_000).contains(vehicle.initialMileage),
+              vehicle.name.count <= 120 && vehicle.brand.count <= 80 && vehicle.model.count <= 80 && vehicle.registration.count <= 40,
+              correction || vehicle.currentMileage >= recordedMileage,
+              vehicle.fuel != .electric || !state.records.contains(where: { $0.vehicleId == vehicle.id }),
               vehicle.kmInterval >= 500 && vehicle.kmInterval <= 100_000,
               vehicle.monthInterval >= 1 && vehicle.monthInterval <= 120,
               correction || current == nil || vehicle.currentMileage >= current!.currentMileage
@@ -139,10 +204,17 @@ final class AppStore: ObservableObject {
     }
 
     private func validateRecord(_ record: MaintenanceRecord) -> Bool {
+        let calendar = MaintenanceCalculator.calendar
+        let day = calendar.startOfDay(for: record.date)
+        let others = state.records.filter { $0.vehicleId == record.vehicleId && $0.id != record.id }
         guard state.vehicles.contains(where: { $0.id == record.vehicleId && $0.fuel != .electric }),
               record.mileage >= 0 && record.mileage <= 10_000_000,
               record.cost == nil || (record.cost!.isFinite && record.cost! >= 0 && record.cost! <= 9_999_999.999),
-              record.date <= Date()
+              day <= calendar.startOfDay(for: Date()),
+              record.notes.count <= 4000 && record.garage.count <= 200 && record.oilBrand.count <= 100 &&
+                record.oilType.count <= 100 && record.viscosity.count <= 40,
+              !others.contains(where: { calendar.startOfDay(for: $0.date) < day && $0.mileage > record.mileage }),
+              !others.contains(where: { calendar.startOfDay(for: $0.date) > day && $0.mileage < record.mileage })
         else { error = "invalid"; return false }
         error = nil
         return true

@@ -1,0 +1,63 @@
+import XCTest
+@testable import VidangeCloudCore
+
+final class CalendarAndReminderTests: XCTestCase {
+    func testServiceQueueOrdersByUrgency() {
+        let now = MaintenanceCalculator.calendar.date(from: DateComponents(year: 2026, month: 2, day: 1))!
+        let created = MaintenanceCalculator.calendar.date(from: DateComponents(year: 2026, month: 1, day: 1))!
+        let vehicles = [
+            Vehicle(id: "a", name: "A", brand: "A", model: "B", year: "2024", initialMileage: 0, currentMileage: 0, createdAt: created),
+            Vehicle(id: "b", name: "B", brand: "A", model: "B", year: "2024", initialMileage: 0, currentMileage: 100_000, createdAt: created),
+            Vehicle(id: "c", name: "C", brand: "A", model: "B", year: "2024", fuel: .electric, createdAt: created)
+        ]
+        XCTAssertEqual(MaintenanceCalculator.serviceQueue(state: AppState(vehicles: vehicles), now: now).map { $0.vehicle.id }, ["b", "a"])
+    }
+
+    func testCalendarDayReadsLegacyDateAndWritesDay() throws {
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        let legacy = Date(timeIntervalSinceReferenceDate: 700_000_000)
+        let day = try decoder.decode(CalendarDay.self, from: encoder.encode(legacy))
+        let encoded = try encoder.encode(day)
+        let text = try decoder.decode(String.self, from: encoded)
+        XCTAssertEqual(text.count, 10)
+        XCTAssertEqual(try decoder.decode(CalendarDay.self, from: encoded), day)
+    }
+
+    func testLocalizedNumbers() {
+        XCTAssertEqual(InputNumber.decimal("١٢٫٥"), 12.5)
+        XCTAssertEqual(InputNumber.decimal("12,5"), 12.5)
+        XCTAssertNil(InputNumber.decimal("12x"))
+        XCTAssertNil(InputNumber.integer(""))
+    }
+
+    func testPlannerCapsAndSortsAcrossVehicles() {
+        let now = MaintenanceCalculator.calendar.date(from: DateComponents(year: 2026, month: 1, day: 1))!
+        let vehicles = (0..<25).map { index in
+            Vehicle(id: "v\(index)", name: "Car", brand: "A", model: "B", year: "2024",
+                    initialMileage: 0, currentMileage: 9500, createdAt: now)
+        }
+        let plans = LocalReminderPlanner.plan(state: AppState(vehicles: vehicles), now: now)
+        XCTAssertEqual(plans.count, 60)
+        XCTAssertEqual(plans.map(\.fireDate), plans.map(\.fireDate).sorted())
+        let remaining = LocalReminderPlanner.plan(state: AppState(vehicles: vehicles), now: now, delivered: [plans[0].key])
+        XCTAssertFalse(remaining.contains { $0.key == plans[0].key })
+    }
+
+    func testAndroidEnumEncoding() throws {
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        XCTAssertEqual(String(decoding: try encoder.encode(FuelType.petrol), as: UTF8.self), "\"PETROL\"")
+        XCTAssertEqual(try decoder.decode(AppLanguage.self, from: Data("\"FR\"".utf8)), .fr)
+    }
+
+    func testVehiclePreferencesAndWeeklyPrompts() {
+        let now = MaintenanceCalculator.calendar.date(from: DateComponents(year: 2026, month: 1, day: 5, hour: 8))!
+        let vehicle = Vehicle(id: "v", name: "Car", brand: "A", model: "B", year: "2024", createdAt: now)
+        var state = AppState(vehicles: [vehicle])
+        state.reminders.mileagePrompts = true
+        XCTAssertEqual(LocalReminderPlanner.plan(state: state, now: now).filter { $0.kind == .mileageCheck }.count, 1)
+        state.disabledReminderVehicleIds = ["v"]
+        XCTAssertTrue(LocalReminderPlanner.plan(state: state, now: now).isEmpty)
+    }
+}

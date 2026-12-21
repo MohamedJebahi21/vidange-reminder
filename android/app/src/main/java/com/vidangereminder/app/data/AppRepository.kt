@@ -100,6 +100,7 @@ class AppRepository(private val directory: File) {
                 kmSecond = rem?.optInt("kmSecond", 500) ?: 500,
                 daysBefore = rem?.optInt("daysBefore", 30) ?: 30,
                 localEnabled = rem?.optBoolean("localEnabled", true) ?: true,
+                mileagePrompts = rem?.optBoolean("mileagePrompts", false) ?: false,
             )
             val state = AppState(
                 vehicles = vehicles,
@@ -110,6 +111,9 @@ class AppRepository(private val directory: File) {
                 language = runCatching { AppLanguage.valueOf(root.optString("language")) }.getOrDefault(AppLanguage.FR),
                 currency = root.optString("currency", "TND"),
                 onboardingDone = root.optBoolean("onboardingDone", false),
+                disabledReminderVehicleIds = root.optJSONArray("disabledReminderVehicleIds")?.let { ids ->
+                    (0 until ids.length()).map { ids.optString(it) }.filter { id -> vehicles.any { it.id == id } }.toSet()
+                } ?: emptySet(),
                 schemaVersion = root.optInt("schemaVersion", 1),
             )
             com.vidangereminder.app.domain.Validation.state(state)
@@ -161,11 +165,13 @@ class AppRepository(private val directory: File) {
                 put("kmSecond", state.reminders.kmSecond)
                 put("daysBefore", state.reminders.daysBefore)
                 put("localEnabled", state.reminders.localEnabled)
+                put("mileagePrompts", state.reminders.mileagePrompts)
             })
             put("theme", state.theme.name)
             put("language", state.language.name)
             put("currency", state.currency)
             put("onboardingDone", state.onboardingDone)
+            put("disabledReminderVehicleIds", JSONArray(state.disabledReminderVehicleIds.toList()))
         }
         return root.toString()
     }
