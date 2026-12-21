@@ -22,7 +22,7 @@ A native Android and iOS companion for tracking vehicle oil changes, mileage and
 | Android | Kotlin, Jetpack Compose, Material 3 | Android 8.0 |
 | iOS | Swift, SwiftUI | iOS 16 |
 
-Both apps use the bundle/application identifier `com.vidangereminder.app`. The previous Capacitor version is preserved on the `backup/capacitor-web` branch.
+Both apps use the bundle/application identifier `com.vidangereminder.app`. The previous Capacitor version is preserved in commit [6a6b13a](https://github.com/MohamedJebahi21/vidange-reminder/tree/6a6b13a1425cbefd1752e207a556b966cd86c43e).
 
 ## Android
 

@@ -8,7 +8,7 @@ Before changing code, read `docs/AGENT-GUIDE.md` and `docs/APPLICATION-AUDIT.md`
 - **Android (`android/`):** **Kotlin + Jetpack Compose + Material 3** (AGP `9.1.1`, Gradle `9.8.2`, `minSdk 26`, `compileSdk 36`, `targetSdk 36`, JDK 21)
 - **iOS (`ios/`):** **Swift + SwiftUI** (iOS `16.0+`, iPhone portrait target; requires macOS + Xcode to compile)
 - **Database schema (`supabase/schema.sql`):** Optional Supabase cloud sync schema. Deployment of the current migration must be verified separately.
-- **Previous Capacitor/React app backup:** Git branch `backup/capacitor-web` (`6a6b13a`)
+- **Previous Capacitor/React app:** Historical commit `6a6b13a` in the default branch history
 
 ---
 
