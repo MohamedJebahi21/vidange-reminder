@@ -67,14 +67,39 @@ import com.vidangereminder.app.ui.i18n.AppCopy
 import com.vidangereminder.app.ui.theme.LocalVidangePalette
 import kotlin.math.max
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+
+@Composable
+private fun AdaptivePair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 360.dp || LocalDensity.current.fontScale > 1.2f) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                first(Modifier.fillMaxWidth())
+                second(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                first(Modifier.weight(1f))
+                second(Modifier.weight(1f))
+            }
+        }
+    }
+}
 
 @Composable
 internal fun OnboardingScreen(copy: AppCopy, language: AppLanguage, onAccount: () -> Unit, onGetStarted: () -> Unit) {
     val palette = LocalVidangePalette.current
+    BoxWithConstraints(Modifier.fillMaxSize().background(palette.background)) {
+    val availableHeight = maxHeight
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .background(palette.background)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .heightIn(min = availableHeight)
             .padding(horizontal = 24.dp, vertical = 48.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -129,6 +154,7 @@ internal fun OnboardingScreen(copy: AppCopy, language: AppLanguage, onAccount: (
             Icon(Icons.Rounded.Shield, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
             Text(copy.privacy, color = palette.textMuted, fontSize = 13.sp)
         }
+    }
     }
 }
 
@@ -305,29 +331,33 @@ internal fun DashboardScreen(
         }
 
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = onUpdateMileage,
-                    modifier = Modifier.weight(1f).height(52.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.panel, contentColor = palette.textPrimary),
-                    border = BorderStroke(1.dp, palette.border),
-                ) {
-                    Icon(Icons.Rounded.Speed, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(copy.updateMileage, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                }
-                Button(
-                    onClick = onAddRecord,
-                    modifier = Modifier.weight(1f).height(52.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(copy.addChange, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
-                }
-            }
+            AdaptivePair(
+                first = { modifier ->
+                    Button(
+                        onClick = onUpdateMileage,
+                        modifier = modifier.heightIn(min = 52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.panel, contentColor = palette.textPrimary),
+                        border = BorderStroke(1.dp, palette.border),
+                    ) {
+                        Icon(Icons.Rounded.Speed, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(copy.updateMileage, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                second = { modifier ->
+                    Button(
+                        onClick = onAddRecord,
+                        modifier = modifier.heightIn(min = 52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(copy.addChange, fontWeight = FontWeight.Bold)
+                    }
+                },
+            )
         }
 
         val queue = MaintenanceCalculator.serviceQueue(state)

@@ -30,6 +30,7 @@ The native palettes use navy surfaces, teal actions and blue highlights. Keep li
 2. Keep date math and reminder decisions deterministic. Use explicit dates and time zones in tests. Cover month ends, leap years, due days, multiple vehicles and disabled reminders.
 3. Preserve stable record IDs and vehicle ownership. Exercise edits, deletion, mileage correction and offline persistence.
 4. Update French, English and Arabic copy together. Check RTL, screen readers, large text and platform touch targets.
+   Use [native interaction acceptance](UX-ACCEPTANCE.md) for keyboard, scrolling and navigation checks.
 5. Run the relevant tests below and record actual results. Keep source review, compilation and device verification separate.
 6. Update the audit or release notes when a finding changes. Never mark iOS verified based on an Android build or a Swift package test alone.
 

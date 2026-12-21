@@ -3,6 +3,7 @@ package com.vidangereminder.app.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,8 +34,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vidangereminder.app.model.AppLanguage
@@ -45,6 +52,50 @@ import com.vidangereminder.app.ui.i18n.AppCopy
 import com.vidangereminder.app.ui.theme.LocalVidangePalette
 import java.time.LocalDate
 import java.time.Instant
+
+@Composable
+internal fun FormTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    last: Boolean = false,
+    multiline: Boolean = false,
+) {
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = label,
+        modifier = modifier,
+        singleLine = !multiline,
+        minLines = if (multiline) 3 else 1,
+        keyboardOptions = keyboardOptions.copy(imeAction = if (last || multiline) ImeAction.Done else ImeAction.Next),
+        keyboardActions = KeyboardActions(
+            onNext = { focus.moveFocus(FocusDirection.Next) },
+            onDone = { focus.clearFocus(); keyboard?.hide() },
+        ),
+    )
+}
+
+@Composable
+private fun FormPair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 360.dp || LocalDensity.current.fontScale > 1.2f) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                first(Modifier.fillMaxWidth())
+                second(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                first(Modifier.weight(1f))
+                second(Modifier.weight(1f))
+            }
+        }
+    }
+}
 
 @Composable
 internal fun VehicleFormSheet(
@@ -73,21 +124,21 @@ internal fun VehicleFormSheet(
     ) {
         Text(if (initial == null) copy.addVehicle else copy.editVehicle, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         if (inputError) Text(copy.invalidInput, color = palette.danger)
-        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(copy.vehicleName) }, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(value = brand, onValueChange = { brand = it }, label = { Text(copy.brand) }, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text(copy.model) }, modifier = Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(value = year, onValueChange = { year = it.filter(Char::isDigit).take(4) }, label = { Text(copy.year) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-            OutlinedTextField(value = mileage, onValueChange = { mileage = it.filter(Char::isDigit) }, label = { Text(copy.current) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(value = kmInterval, onValueChange = { kmInterval = it.filter(Char::isDigit) }, label = { Text(copy.intervalKm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-            OutlinedTextField(value = monthInterval, onValueChange = { monthInterval = it.filter(Char::isDigit) }, label = { Text(copy.intervalMonths) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-        }
-        OutlinedTextField(value = registration, onValueChange = { registration = it }, label = { Text(copy.registration) }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = oilType, onValueChange = { oilType = it }, label = { Text(copy.oilType) }, modifier = Modifier.fillMaxWidth())
+        FormTextField(value = name, onValueChange = { name = it }, label = { Text(copy.vehicleName) }, modifier = Modifier.fillMaxWidth())
+        FormPair(
+            first = { FormTextField(value = brand, onValueChange = { brand = it }, label = { Text(copy.brand) }, modifier = it) },
+            second = { FormTextField(value = model, onValueChange = { model = it }, label = { Text(copy.model) }, modifier = it) },
+        )
+        FormPair(
+            first = { FormTextField(value = year, onValueChange = { year = it.filter(Char::isDigit).take(4) }, label = { Text(copy.year) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = it) },
+            second = { FormTextField(value = mileage, onValueChange = { mileage = it.filter(Char::isDigit) }, label = { Text(copy.current) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = it) },
+        )
+        FormPair(
+            first = { FormTextField(value = kmInterval, onValueChange = { kmInterval = it.filter(Char::isDigit) }, label = { Text(copy.intervalKm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = it) },
+            second = { FormTextField(value = monthInterval, onValueChange = { monthInterval = it.filter(Char::isDigit) }, label = { Text(copy.intervalMonths) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = it) },
+        )
+        FormTextField(value = registration, onValueChange = { registration = it }, label = { Text(copy.registration) }, modifier = Modifier.fillMaxWidth())
+        FormTextField(value = oilType, onValueChange = { oilType = it }, label = { Text(copy.oilType) }, modifier = Modifier.fillMaxWidth(), last = true)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(FuelType.entries) { f ->
                 FilterChip(selected = fuel == f, onClick = { fuel = f }, label = {
@@ -162,26 +213,20 @@ internal fun RecordFormSheet(
     ) {
         Text(if (initial == null) copy.addChange else copy.editChange, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         if (inputError) Text(copy.invalidInput, color = palette.danger)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(
-                value = date,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text(copy.date) },
-                modifier = Modifier.weight(1f).clickable { showDatePicker = true },
-            )
-            OutlinedTextField(value = mileage, onValueChange = { mileage = it.filter(Char::isDigit) }, label = { Text(copy.current) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+        OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("${copy.date} · $date")
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(value = oilBrand, onValueChange = { oilBrand = it }, label = { Text(copy.oilBrand) }, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = viscosity, onValueChange = { viscosity = it }, label = { Text(copy.viscosity) }, modifier = Modifier.weight(1f))
-        }
-        OutlinedTextField(value = oilType, onValueChange = { oilType = it }, label = { Text(copy.oilType) }, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(value = cost, onValueChange = { cost = it }, label = { Text(copy.cost) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-            OutlinedTextField(value = garage, onValueChange = { garage = it }, label = { Text(copy.garage) }, modifier = Modifier.weight(1f))
-        }
-        OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(copy.notes) }, modifier = Modifier.fillMaxWidth())
+        FormTextField(value = mileage, onValueChange = { mileage = it.filter(Char::isDigit) }, label = { Text(copy.current) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        FormPair(
+            first = { FormTextField(value = oilBrand, onValueChange = { oilBrand = it }, label = { Text(copy.oilBrand) }, modifier = it) },
+            second = { FormTextField(value = viscosity, onValueChange = { viscosity = it }, label = { Text(copy.viscosity) }, modifier = it) },
+        )
+        FormTextField(value = oilType, onValueChange = { oilType = it }, label = { Text(copy.oilType) }, modifier = Modifier.fillMaxWidth())
+        FormPair(
+            first = { FormTextField(value = cost, onValueChange = { cost = it }, label = { Text(copy.cost) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = it) },
+            second = { FormTextField(value = garage, onValueChange = { garage = it }, label = { Text(copy.garage) }, modifier = it) },
+        )
+        FormTextField(value = notes, onValueChange = { notes = it }, label = { Text(copy.notes) }, modifier = Modifier.fillMaxWidth(), multiline = true)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(copy.filterReplaced, color = palette.textPrimary)
             Switch(checked = filterReplaced, onCheckedChange = { filterReplaced = it })
@@ -248,12 +293,13 @@ internal fun MileageFormSheet(
     ) {
         Text(copy.updateMileage, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         if (inputError) Text(copy.invalidInput, color = palette.danger)
-        OutlinedTextField(
+        FormTextField(
             value = value,
             onValueChange = { value = it.filter(Char::isDigit) },
             label = { Text(copy.current) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
+            last = true,
         )
         if ((value.toIntOrNull() ?: vehicle.currentMileage) < vehicle.currentMileage) {
             Text(copy.invalidInput, color = palette.danger, fontSize = 13.sp)

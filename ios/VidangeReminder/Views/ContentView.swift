@@ -18,10 +18,7 @@ struct ContentView: View {
     var body: some View {
         Group {
         if !store.state.onboardingDone && store.state.vehicles.isEmpty {
-            OnboardingView(onStart: { showAddVehicle = true })
-                .overlay(alignment: .bottom) {
-                    Button("Compte / Account / الحساب") { showAccount = true }.padding(.bottom, 50)
-                }
+            OnboardingView(onStart: { showAddVehicle = true }, onAccount: { showAccount = true })
                 .sheet(isPresented: $showAccount) { NavigationStack { CloudAccountView() } }
                 .onChange(of: cloud.recovery) { value in if value { showAccount = true } }
                 .sheet(isPresented: $showAddVehicle) {

@@ -1,12 +1,14 @@
 import SwiftUI
 
 struct CloudAccountView: View {
+    private enum Field: Hashable { case email, password }
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var cloud: CloudAccountStore
     @State private var email = ""
     @State private var password = ""
     @State private var registering = false
     @State private var confirmCloud = false
+    @FocusState private var focusedField: Field?
 
     private func text(_ fr: String, _ en: String, _ ar: String) -> String {
         switch store.state.language { case .fr: return fr; case .en: return en; case .ar: return ar }
@@ -19,7 +21,9 @@ struct CloudAccountView: View {
                 Section(header: Text(text("Compte", "Account", "الحساب"))) {
                     Text(account).textSelection(.enabled)
                     if cloud.recovery {
-                        SecureField(text("Nouveau mot de passe", "New password", "كلمة المرور الجديدة"), text: $password).textContentType(.newPassword)
+                        SecureField(text("Nouveau mot de passe", "New password", "كلمة المرور الجديدة"), text: $password)
+                            .textContentType(.newPassword).focused($focusedField, equals: .password)
+                            .submitLabel(.done).onSubmit { focusedField = nil }
                         Button(text("Enregistrer le mot de passe", "Save new password", "حفظ كلمة المرور")) { cloud.updatePassword(password); password = "" }.disabled(password.count < 6)
                     }
                     Button(text("Synchroniser", "Sync now", "مزامنة الآن")) { cloud.syncNow() }
@@ -27,9 +31,14 @@ struct CloudAccountView: View {
                 }
             } else {
                 Section(header: Text(registering ? text("Créer un compte", "Create account", "إنشاء حساب") : text("Connexion", "Sign in", "تسجيل الدخول"))) {
-                    TextField(text("Adresse e-mail", "Email address", "البريد الإلكتروني"), text: $email).keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField(text("Mot de passe", "Password", "كلمة المرور"), text: $password).textContentType(registering ? .newPassword : .password)
+                    TextField(text("Adresse e-mail", "Email address", "البريد الإلكتروني"), text: $email)
+                        .keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .focused($focusedField, equals: .email).submitLabel(.next).onSubmit { focusedField = .password }
+                    SecureField(text("Mot de passe", "Password", "كلمة المرور"), text: $password)
+                        .textContentType(registering ? .newPassword : .password)
+                        .focused($focusedField, equals: .password).submitLabel(.done).onSubmit { focusedField = nil }
                     Button(registering ? text("Créer un compte", "Create account", "إنشاء حساب") : text("Se connecter", "Sign in", "تسجيل الدخول")) {
+                        focusedField = nil
                         if registering { cloud.signUp(email: email, password: password) } else { cloud.signIn(email: email, password: password) }
                         password = ""
                     }
@@ -61,6 +70,7 @@ struct CloudAccountView: View {
             if let message = cloud.message { Section { Text(localizedMessage(message)).foregroundColor(.secondary) } }
             if let error = cloud.error { Section { Text(localizedMessage(error, error: true)).foregroundColor(.red); Button(text("Réessayer", "Retry", "إعادة المحاولة")) { cloud.syncNow() } } }
         }
+        .scrollDismissesKeyboard(.interactively)
         .disabled(cloud.busy)
         .overlay { if cloud.busy { ProgressView().padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
         .navigationTitle(text("Compte et sync", "Account & sync", "الحساب والمزامنة"))

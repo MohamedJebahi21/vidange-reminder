@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -144,7 +146,7 @@ internal fun CloudAccountScreen(
     var confirmCloud by remember { mutableStateOf(false) }
     val localVehicleCount = state.vehicles.size
     val localRecordCount = state.records.size
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = onBack) { Text("← ${copyFor(state.language).settings}", color = palette.accent) }
         Text(if (state.language == AppLanguage.FR) "Compte et synchronisation" else if (state.language == AppLanguage.AR) "الحساب والمزامنة" else "Account & sync",
             color = palette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -158,7 +160,7 @@ internal fun CloudAccountScreen(
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(signedIn, color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
                     if (cloud.recovery) {
-                        OutlinedTextField(password, { password = it }, label = { Text(t("Nouveau mot de passe", "New password", "كلمة المرور الجديدة")) }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(password, { password = it }, label = { Text(t("Nouveau mot de passe", "New password", "كلمة المرور الجديدة")) }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done))
                         Button(onClick = { onUpdatePassword(password); password = "" }, enabled = !cloud.busy && password.length >= 6) { Text(t("Enregistrer le mot de passe", "Save new password", "حفظ كلمة المرور")) }
                     }
                     cloud.lastSyncMessage?.let { Text(cloudMessage(it, state.language), color = palette.textMuted) }
@@ -172,8 +174,8 @@ internal fun CloudAccountScreen(
             Surface(color = palette.panel, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, palette.border)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(if (registering) t("Créer un compte", "Create account", "إنشاء حساب") else t("Se connecter", "Sign in", "تسجيل الدخول"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(email, { email = it }, label = { Text(t("Adresse e-mail", "Email", "البريد الإلكتروني")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                    OutlinedTextField(password, { password = it }, label = { Text(t("Mot de passe", "Password", "كلمة المرور")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(email, { email = it }, label = { Text(t("Adresse e-mail", "Email", "البريد الإلكتروني")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
+                    OutlinedTextField(password, { password = it }, label = { Text(t("Mot de passe", "Password", "كلمة المرور")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done))
                     Button(onClick = { if (registering) onRegister(email, password) else onSignIn(email, password) }, enabled = !cloud.busy, modifier = Modifier.fillMaxWidth()) {
                         if (cloud.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(if (registering) t("Créer un compte", "Create account", "إنشاء حساب") else t("Se connecter", "Sign in", "تسجيل الدخول"))
                     }
@@ -284,7 +286,7 @@ internal fun RemindersScreen(
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         TextButton(onClick = onBack) { Text("← ${copy.settings}", color = palette.accent) }
@@ -315,23 +317,24 @@ internal fun RemindersScreen(
                     }, modifier = Modifier.weight(1f), color = palette.textPrimary)
                     Switch(checked = mileagePrompts, onCheckedChange = { mileagePrompts = it })
                 }
-                OutlinedTextField(
+                FormTextField(
                     value = kmFirst, onValueChange = { kmFirst = it.filter(Char::isDigit) },
                     label = { Text(copy.firstThresholdKm) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                FormTextField(
                     value = kmSecond, onValueChange = { kmSecond = it.filter(Char::isDigit) },
                     label = { Text(copy.secondThresholdKm) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                FormTextField(
                     value = daysBefore, onValueChange = { daysBefore = it.filter(Char::isDigit) },
                     label = { Text(copy.daysBefore) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
+                    last = true,
                 )
                 Button(
                     onClick = {

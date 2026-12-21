@@ -1,5 +1,18 @@
 import SwiftUI
 
+private enum FormField: Hashable {
+    case name, brand, model, year, mileage, kmInterval, monthInterval
+    case registration, oilType, oilBrand, viscosity, cost, garage, notes
+}
+
+private extension View {
+    func formFocus(_ field: FormField, focus: FocusState<FormField?>.Binding, next: FormField? = nil) -> some View {
+        focused(focus, equals: field)
+            .submitLabel(next == nil ? .done : .next)
+            .onSubmit { focus.wrappedValue = next }
+    }
+}
+
 struct VehicleFormSheet: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -15,27 +28,33 @@ struct VehicleFormSheet: View {
     @State private var oilType = ""
     @State private var fuel: FuelType = .petrol
     @State private var inputError = false
+    @FocusState private var focus: FormField?
 
     var body: some View {
         NavigationStack {
             Form {
-                TextField(store.state.language.text("Nom du véhicule", "Vehicle name", "اسم السيارة"), text: $name)
-                TextField(store.state.language.text("Marque", "Brand", "العلامة التجارية"), text: $brand)
-                TextField(store.state.language.text("Modèle", "Model", "الطراز"), text: $model)
-                TextField(store.state.language.text("Année", "Year", "السنة"), text: $year).keyboardType(.numberPad)
-                TextField(store.state.language.text("Kilométrage actuel (km)", "Current mileage (km)", "المسافة الحالية (كم)"), text: $mileage).keyboardType(.numberPad)
-                TextField(store.state.language.text("Intervalle (km)", "Interval (km)", "الفاصل (كم)"), text: $kmInterval).keyboardType(.numberPad)
-                TextField(store.state.language.text("Intervalle (mois)", "Interval (months)", "الفاصل (أشهر)"), text: $monthInterval).keyboardType(.numberPad)
-                TextField(store.state.language.text("Immatriculation", "Registration", "رقم التسجيل"), text: $registration)
-                TextField(store.state.language.text("Type d’huile", "Oil type", "نوع الزيت"), text: $oilType)
+                TextField(store.state.language.text("Nom du véhicule", "Vehicle name", "اسم السيارة"), text: $name).formFocus(.name, focus: $focus, next: .brand)
+                TextField(store.state.language.text("Marque", "Brand", "العلامة التجارية"), text: $brand).formFocus(.brand, focus: $focus, next: .model)
+                TextField(store.state.language.text("Modèle", "Model", "الطراز"), text: $model).formFocus(.model, focus: $focus, next: .year)
+                TextField(store.state.language.text("Année", "Year", "السنة"), text: $year).keyboardType(.numberPad).formFocus(.year, focus: $focus, next: .mileage)
+                TextField(store.state.language.text("Kilométrage actuel (km)", "Current mileage (km)", "المسافة الحالية (كم)"), text: $mileage).keyboardType(.numberPad).formFocus(.mileage, focus: $focus, next: .kmInterval)
+                TextField(store.state.language.text("Intervalle (km)", "Interval (km)", "الفاصل (كم)"), text: $kmInterval).keyboardType(.numberPad).formFocus(.kmInterval, focus: $focus, next: .monthInterval)
+                TextField(store.state.language.text("Intervalle (mois)", "Interval (months)", "الفاصل (أشهر)"), text: $monthInterval).keyboardType(.numberPad).formFocus(.monthInterval, focus: $focus, next: .registration)
+                TextField(store.state.language.text("Immatriculation", "Registration", "رقم التسجيل"), text: $registration).formFocus(.registration, focus: $focus, next: .oilType)
+                TextField(store.state.language.text("Type d’huile", "Oil type", "نوع الزيت"), text: $oilType).formFocus(.oilType, focus: $focus)
                 Picker(store.state.language.text("Carburant", "Fuel", "الوقود"), selection: $fuel) {
                     ForEach(FuelType.allCases) { Text($0.label(in: store.state.language)).tag($0) }
                 }
                 if inputError || store.error == "invalid" { Text(store.state.language.text("Vérifiez les champs saisis.", "Check the entered fields.", "تحقق من الحقول المدخلة.")).foregroundColor(.red) }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(existing == nil ? store.state.language.text("Ajouter un véhicule", "Add vehicle", "إضافة سيارة") :
                 store.state.language.text("Modifier le véhicule", "Edit vehicle", "تعديل السيارة"))
             .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(store.state.language.text("Terminé", "Done", "تم")) { focus = nil }
+                }
                 ToolbarItem(placement: .cancellationAction) { Button(store.state.language.text("Annuler", "Cancel", "إلغاء")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(store.state.language.text("Enregistrer", "Save", "حفظ")) {
@@ -84,23 +103,29 @@ struct RecordFormSheet: View {
     @State private var oilType = ""
     @State private var notes = ""
     @State private var inputError = false
+    @FocusState private var focus: FormField?
 
     var body: some View {
         NavigationStack {
             Form {
                 DatePicker(store.state.language.text("Date", "Date", "التاريخ"), selection: $date, displayedComponents: .date)
-                TextField(store.state.language.text("Kilométrage (km)", "Mileage (km)", "المسافة (كم)"), text: $mileage).keyboardType(.numberPad)
-                TextField(store.state.language.text("Marque d’huile", "Oil brand", "علامة الزيت"), text: $oilBrand)
-                TextField(store.state.language.text("Viscosité", "Viscosity", "اللزوجة"), text: $viscosity)
-                TextField(store.state.language.text("Type d’huile", "Oil type", "نوع الزيت"), text: $oilType)
-                TextField(store.state.language.text("Coût", "Cost", "التكلفة"), text: $cost).keyboardType(.decimalPad)
-                TextField(store.state.language.text("Garage", "Garage", "الورشة"), text: $garage)
-                TextField(store.state.language.text("Notes", "Notes", "ملاحظات"), text: $notes, axis: .vertical)
+                TextField(store.state.language.text("Kilométrage (km)", "Mileage (km)", "المسافة (كم)"), text: $mileage).keyboardType(.numberPad).formFocus(.mileage, focus: $focus, next: .oilBrand)
+                TextField(store.state.language.text("Marque d’huile", "Oil brand", "علامة الزيت"), text: $oilBrand).formFocus(.oilBrand, focus: $focus, next: .viscosity)
+                TextField(store.state.language.text("Viscosité", "Viscosity", "اللزوجة"), text: $viscosity).formFocus(.viscosity, focus: $focus, next: .oilType)
+                TextField(store.state.language.text("Type d’huile", "Oil type", "نوع الزيت"), text: $oilType).formFocus(.oilType, focus: $focus, next: .cost)
+                TextField(store.state.language.text("Coût", "Cost", "التكلفة"), text: $cost).keyboardType(.decimalPad).formFocus(.cost, focus: $focus, next: .garage)
+                TextField(store.state.language.text("Garage", "Garage", "الورشة"), text: $garage).formFocus(.garage, focus: $focus, next: .notes)
+                TextField(store.state.language.text("Notes", "Notes", "ملاحظات"), text: $notes, axis: .vertical).formFocus(.notes, focus: $focus)
                 Toggle(store.state.language.text("Filtre remplacé", "Filter replaced", "تم تغيير الفلتر"), isOn: $filterReplaced)
                 if inputError || store.error == "invalid" { Text(store.state.language.text("Vérifiez les champs saisis.", "Check the entered fields.", "تحقق من الحقول المدخلة.")).foregroundColor(.red) }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(store.state.language.text("Ajouter une vidange", "Log oil change", "تسجيل تغيير الزيت"))
             .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(store.state.language.text("Terminé", "Done", "تم")) { focus = nil }
+                }
                 ToolbarItem(placement: .cancellationAction) { Button(store.state.language.text("Annuler", "Cancel", "إلغاء")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(store.state.language.text("Enregistrer", "Save", "حفظ")) {
@@ -141,18 +166,24 @@ struct MileageSheet: View {
     @State private var value = ""
     @State private var correctionRequested = false
     @State private var inputError = false
+    @FocusState private var focus: FormField?
 
     var body: some View {
         NavigationStack {
             Form {
-                TextField(store.state.language.text("Kilométrage actuel (km)", "Current mileage (km)", "المسافة الحالية (كم)"), text: $value).keyboardType(.numberPad)
+                TextField(store.state.language.text("Kilométrage actuel (km)", "Current mileage (km)", "المسافة الحالية (كم)"), text: $value).keyboardType(.numberPad).formFocus(.mileage, focus: $focus)
                 if inputError || store.error != nil { Text(store.state.language.text("Vérifiez le kilométrage.", "Check the mileage.", "تحقق من المسافة.")).foregroundColor(.red) }
                 if (Int(value) ?? vehicle.currentMileage) < vehicle.currentMileage {
                     Button(store.state.language.text("Corriger le kilométrage précédent", "Correct previous mileage", "تصحيح المسافة السابقة")) { correctionRequested = true }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(store.state.language.text("Modifier le kilométrage", "Update mileage", "تحديث المسافة"))
             .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(store.state.language.text("Terminé", "Done", "تم")) { focus = nil }
+                }
                 ToolbarItem(placement: .cancellationAction) { Button(store.state.language.text("Annuler", "Cancel", "إلغاء")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(store.state.language.text("Enregistrer", "Save", "حفظ")) {

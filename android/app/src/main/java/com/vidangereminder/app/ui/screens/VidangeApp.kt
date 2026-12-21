@@ -1,6 +1,11 @@
 package com.vidangereminder.app.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +31,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -84,6 +90,7 @@ fun VidangeApp(viewModel: MainViewModel) {
     val layoutDirection = if (state.language == AppLanguage.AR) LayoutDirection.Rtl else LayoutDirection.Ltr
 
     var currentView by remember { mutableStateOf(AppView.HOME) }
+    val screenStates = rememberSaveableStateHolder()
     LaunchedEffect(cloud.recovery) { if (cloud.recovery) currentView = AppView.CLOUD }
     var activeSheet by remember { mutableStateOf<SheetMode?>(null) }
     var editingVehicle by remember { mutableStateOf<Vehicle?>(null) }
@@ -158,7 +165,13 @@ fun VidangeApp(viewModel: MainViewModel) {
                         .padding(innerPadding)
                         .background(palette.background),
                 ) {
-                    when (currentView) {
+                    AnimatedContent(
+                        targetState = currentView,
+                        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+                        label = "Screen navigation",
+                    ) { view ->
+                    screenStates.SaveableStateProvider(view) {
+                    when (view) {
                         AppView.HOME -> DashboardScreen(
                             state = state,
                             vehicle = selectedVehicle,
@@ -244,6 +257,8 @@ fun VidangeApp(viewModel: MainViewModel) {
                             onResolve = viewModel::resolveConflict,
                             onUpdatePassword = viewModel::updatePassword,
                         )
+                    }
+                    }
                     }
                 }
             }

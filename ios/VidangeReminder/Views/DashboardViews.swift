@@ -3,8 +3,11 @@ import SwiftUI
 struct OnboardingView: View {
     @EnvironmentObject private var store: AppStore
     let onStart: () -> Void
+    let onAccount: () -> Void
 
     var body: some View {
+        GeometryReader { geometry in
+        ScrollView {
         VStack(alignment: .leading, spacing: 24) {
             HStack(spacing: 12) {
                 RoundedRectangle(cornerRadius: 12)
@@ -15,7 +18,7 @@ struct OnboardingView: View {
             }
             Spacer()
             Text(store.state.language == .en ? "Maintenance, right on time." : (store.state.language == .ar ? "الصيانة في وقتها." : "L’entretien, au bon moment."))
-                .font(.system(size: 38, weight: .bold))
+                .font(.largeTitle.bold())
             Text(store.state.language.text("Suivez vos vidanges, kilométrages et rappels.", "Track oil changes, mileage and reminders.", "تابع تغييرات الزيت والمسافات والتذكيرات."))
                 .foregroundColor(.vrMuted)
             Button(action: onStart) {
@@ -29,18 +32,24 @@ struct OnboardingView: View {
                 .foregroundColor(.vrOnAccent)
                 .cornerRadius(16)
             }
+            Button(store.state.language.text("Compte et synchronisation", "Account & sync", "الحساب والمزامنة"), action: onAccount)
+                .frame(minHeight: 44)
             Spacer()
             Label(store.state.language.text("Vos données sont disponibles hors ligne", "Your data is available offline", "بياناتك متاحة دون اتصال"), systemImage: "checkmark.shield.fill")
                 .font(.footnote)
                 .foregroundColor(.vrMuted)
         }
         .padding(24)
+        .frame(minHeight: geometry.size.height, alignment: .leading)
+        }
+        }
         .background((store.state.theme == .dark ? Color.vrDarkBg : Color.vrLightBg).ignoresSafeArea())
     }
 }
 
 struct DashboardView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let vehicle: Vehicle?
     let onAddVehicle: () -> Void
     let onAddRecord: () -> Void
@@ -71,7 +80,7 @@ struct DashboardView: View {
                                 Text("\(vehicle.currentMileage.formatted()) km").font(.headline)
                             }
                             Text("\(max(0, summary.remainingKm).formatted()) km")
-                                .font(.system(size: 36, weight: .bold))
+                                .font(.largeTitle.bold())
                                 .foregroundColor(summary.status == .overdue ? .vrDanger : .primary)
                             ProgressView(value: summary.progress)
                                 .tint(statusColor(summary.status))
@@ -86,7 +95,10 @@ struct DashboardView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 22))
                         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.vrBorder, lineWidth: 1))
 
-                        HStack(spacing: 12) {
+                        let actions = dynamicTypeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(spacing: 12))
+                            : AnyLayout(HStackLayout(spacing: 12))
+                        actions {
                             Button(action: onUpdateMileage) {
                                 Label(store.state.language.text("Kilométrage", "Mileage", "المسافة"), systemImage: "speedometer")
                                     .frame(maxWidth: .infinity)
@@ -139,6 +151,7 @@ struct DashboardView: View {
                 }
                 .padding(16)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background((store.state.theme == .dark ? Color.vrDarkBg : Color.vrLightBg).ignoresSafeArea())
             .navigationTitle(vehicle?.name ?? "Vidange Reminder")
             .toolbar {
@@ -188,9 +201,11 @@ struct VehiclesView: View {
                             Text("\(vehicle.currentMileage.formatted()) km").font(.subheadline)
                         }
                     }
+                    .buttonStyle(.borderless)
                     Button { onEdit(vehicle) } label: {
                         Label(store.state.language.text("Modifier", "Edit", "تعديل"), systemImage: "pencil")
                     }
+                    .buttonStyle(.borderless)
                     if vehicle.fuel != .electric {
                         Toggle(store.state.language.text("Rappels", "Reminders", "التذكيرات"), isOn: Binding(
                             get: { !(store.state.disabledReminderVehicleIds?.contains(vehicle.id) ?? false) },
@@ -224,6 +239,7 @@ struct HistoryView: View {
         NavigationStack {
             List {
                 ForEach(store.state.records.sorted(by: { $0.date > $1.date })) { record in
+                    Button { onEdit(record) } label: {
                     HStack {
                         VStack(alignment: .leading) {
                             Text(record.date.formatted(date: .abbreviated, time: .omitted)).font(.headline)
@@ -237,7 +253,8 @@ struct HistoryView: View {
                         }
                     }
                     .contentShape(Rectangle())
-                    .onTapGesture { onEdit(record) }
+                    }
+                    .buttonStyle(.plain)
                 }
                 .onDelete { indices in
                     let sorted = store.state.records.sorted(by: { $0.date > $1.date })
