@@ -2,7 +2,7 @@
 
 Historical migration checklist. For current findings and priorities, see [Application audit](docs/APPLICATION-AUDIT.md).
 
-This checklist records the current native migration state. [x] means implemented in source; Windows validation limits are called out explicitly.
+This is an archived migration checklist. Some items and verification notes describe the original Windows review. Use [the current implementation checklist](IMPLEMENTATION-PLAN.md) and [native CI results](https://github.com/MohamedJebahi21/vidange-reminder/actions/workflows/native-checks.yml) for current status.
 
 ## P0 — must fix
 

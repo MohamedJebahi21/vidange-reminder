@@ -36,8 +36,8 @@ Based on [the application audit](docs/APPLICATION-AUDIT.md). Checked items indic
 
 ## External verification
 
-- [ ] Run the new CI workflow and resolve any platform failures.
-- [ ] Build and test the complete iOS app on macOS.
+- [x] Run Android and iOS CI and resolve build setup failures. [Successful native checks](https://github.com/MohamedJebahi21/vidange-reminder/actions/runs/50836643171) cover Android tests, Swift package tests and the iOS simulator build.
+- [x] Build the complete iOS app for the simulator on macOS through CI.
 - [ ] Run device, RTL, large-text, notification and offline acceptance checks.
 - [ ] Verify deployed cloud behavior in a disposable test project.
 - [ ] Publish a production-signed Android release using the owner's established distribution process.

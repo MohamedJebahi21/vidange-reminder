@@ -63,7 +63,7 @@ Cloud sync is optional. Local data is the primary offline experience. Configurat
 
 ## Website and releases
 
-GitHub Pages serves `docs/` from `master`. The site links to GitHub Releases. The current Android download is an optimized debug-signed preview. Production release signing remains outstanding. The pinned download URL includes a release tag and asset filename, so update it when publishing a new version. See `docs/RELEASE-GUIDE.md`.
+GitHub Pages serves `docs/` from `master`. The site links to GitHub Releases. The current Android download is a debug preview. Production release signing remains outstanding. The pinned download URL includes a release tag and asset filename, so update it when publishing a new version. See `docs/RELEASE-GUIDE.md`.
 
 Before a production release, verify both platform builds, complete device acceptance, establish the production signing process, increment version metadata and attach the intended Android APK to a versioned GitHub release. Verify the public download and Pages deployment. iOS distribution requires the appropriate Apple distribution workflow on macOS.
 

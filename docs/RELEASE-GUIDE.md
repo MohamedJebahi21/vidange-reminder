@@ -1,5 +1,7 @@
 # Release guide
 
+Current preview [1.1.0](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.1.0-preview.1) includes an Android debug APK. See [release notes](RELEASE-NOTES-1.1.0.md). The iOS source is version 1.1.0 and has no public installable distribution.
+
 ## Verification
 
 1. Run `testDebugUnitTest assembleDebug` from `android/` using the Gradle wrapper.
@@ -9,11 +11,11 @@
 
 ## Android distribution
 
-The existing public APK is a debug-signed preview. Production distribution requires the project owner's established signing identity. A production build signed with a different identity cannot update the preview in place.
+The current public APK is a debug preview. Production distribution requires the project owner's established signing identity. A production build signed with a different identity cannot update the preview in place.
 
 Increment the version in `android/app/build.gradle.kts`. With the owner's release configuration available locally, build the intended release APK using `assembleRelease` and the Play Store bundle using `signedReleaseBundle`. Confirm that the APK is signed and installs on a physical device before attaching it to a versioned GitHub release. Keep signing material outside the repository.
 
-Publish the release notes and APK together. Update the pinned download and release card in `docs/index.html`, then verify the GitHub Pages deployment and download on a smartphone. The separate latest-release link always opens the newest published release.
+Publish the release notes and APK together. Update the pinned download and release card in `docs/index.html`, then verify the GitHub Pages deployment and download on a smartphone. Preview releases are marked as prereleases. The website links directly to the current preview and to the full release list.
 
 ## iOS distribution
 

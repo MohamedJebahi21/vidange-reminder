@@ -22,7 +22,7 @@ Before changing code, read `docs/AGENT-GUIDE.md` and `docs/APPLICATION-AUDIT.md`
 - `notifications/ReminderScheduler.kt` — Native `AlarmManager` (`setAndAllowWhileIdle`, inexact alarms) + `NotificationChannel`
 - `notifications/ReminderReceiver.kt` — `NotificationCompat` alert display + tap-to-open `vehicleId` routing
 - `notifications/BootReceiver.kt` — Reschedules pending reminders after device reboot
-- `ui/theme/Theme.kt` — Dark (`#0C1110` / `#151D1A` / `#A8DDA9`) & Light (`#F4F7F2` / `#FFFFFF` / `#306A3D`) palettes
+- `ui/theme/Theme.kt` — Dark (`#0D1624` / `#172438` / `#63E3C5`) & Light (`#F1F5FA` / `#FFFFFF` / `#006D70`) palettes
 - `ui/i18n/Copy.kt` — French (`fr`, default), English (`en`), Arabic (`ar`) localization
 - `ui/MainViewModel.kt` — `StateFlow<AppState>` state management + persistence + alarm reconciliation
 - `ui/screens/VidangeApp.kt` — Compose navigation, state collection and sheet routing

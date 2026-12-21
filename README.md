@@ -1,45 +1,61 @@
-# Vidange Reminder (Native Android & iOS)
+# Vidange Reminder
 
-[Project website](https://mohamedjebahi21.github.io/vidange-reminder/) · [All releases](https://github.com/MohamedJebahi21/vidange-reminder/releases) · [Android preview APK](https://github.com/MohamedJebahi21/vidange-reminder/releases/download/v1.0.0-preview.1/Vidange-Reminder-1.0.0-Android-preview.apk)
+A native Android and iOS companion for tracking vehicle oil changes, mileage and maintenance reminders.
 
-100% native vehicle oil-change & maintenance reminder app:
+[Website](https://mohamedjebahi21.github.io/vidange-reminder/) · [Releases](https://github.com/MohamedJebahi21/vidange-reminder/releases) · [Android 1.1.0 preview](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.1.0-preview.1)
 
-- **Android (`android/`):** Kotlin + Jetpack Compose + Material 3 (`com.vidangereminder.app`, `minSdk 26`, `targetSdk 36`)
-- **iOS (`ios/`):** Swift + SwiftUI (`com.vidangereminder.app`, iOS `16.0+`)
-- **Languages:** French (`fr`), English (`en`), Arabic (`ar` with RTL)
-- **Themes:** Dark (`#0C1110` / `#A8DDA9`) & Light (`#F4F7F2` / `#306A3D`)
-- **Backup:** Previous Capacitor/React version is preserved on git branch `backup/capacitor-web`.
+## Features
 
-## Android Build & Test
+- Vehicle profiles, mileage updates and service history
+- Service priorities, date and mileage reminders, and optional weekly mileage prompts
+- Spending by vehicle and six-month trends
+- Offline backup export and merge import
+- Optional cloud sync
+- French, English and Arabic with right-to-left support
+- Adaptive navy, teal and blue light and dark themes
+- Native keyboard navigation, scrollable forms and accessible controls
+
+## Platforms
+
+| Platform | Technology | Minimum |
+| --- | --- | --- |
+| Android | Kotlin, Jetpack Compose, Material 3 | Android 8.0 |
+| iOS | Swift, SwiftUI | iOS 16 |
+
+Both apps use the bundle/application identifier `com.vidangereminder.app`. The previous Capacitor version is preserved on the `backup/capacitor-web` branch.
+
+## Android
+
+From `android/` on Windows
+
 ```powershell
-cd android
-.\gradlew.bat testDebugUnitTest
-.\gradlew.bat assembleDebug
+.\gradlew.bat testDebugUnitTest assembleDebug
 ```
-Debug APK output: `android/app/build/outputs/apk/debug/app-debug.apk`.
 
-For Play Store release signing, copy `android/keystore.properties.example` to `android/keystore.properties` (or set `VIDANGE_KEYSTORE_*` environment variables) and run `.\gradlew.bat signedReleaseBundle`.
+The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. Production distribution requires the owner's release signing configuration. See the [release guide](docs/RELEASE-GUIDE.md).
 
-## iOS Build (macOS + Xcode)
-The native app project and workspace are already in `ios/`. On macOS, open `ios/VidangeReminder.xcworkspace` in Xcode and select the `VidangeReminder` scheme. The app targets iOS 16.0+ with bundle identifier `com.vidangereminder.app`.
+## iOS
 
-To build for the simulator and run the shared Swift package tests from the repository root
+On macOS with Xcode, from `ios/`
 
 ```sh
-cd ios
-xcodebuild -workspace VidangeReminder.xcworkspace -scheme VidangeReminder -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 swift test
+xcodebuild -workspace VidangeReminder.xcworkspace -scheme VidangeReminder -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
 
-The package tests cover the shared domain and cloud model logic. The Xcode build is still needed to verify the complete SwiftUI app. Windows cannot run either iOS verification step.
+The Swift package tests cover shared domain and cloud model logic. The workspace build also compiles the app. Device testing and Apple distribution remain separate steps.
 
-## Branding
-`assets/logo.png` is the source artwork. Android launcher resources live in `android/app/src/main/res/mipmap-*` and use the emblem for adaptive icons. The iOS icon lives in `ios/VidangeReminder/Assets.xcassets/AppIcon.appiconset/`.
+## Downloads
 
-## Engineering documentation
+The Android preview is a debug build intended for evaluation. Download the APK from the [1.1.0 preview release](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.1.0-preview.1). Production Android and iOS distribution require the owner's established signing and distribution accounts.
 
-- [Application audit](docs/APPLICATION-AUDIT.md) — findings, verification status and improvement roadmap.
-- [Agent engineering guide](docs/AGENT-GUIDE.md) — architecture, platform checks and release workflow.
-- [Implementation checklist](IMPLEMENTATION-PLAN.md) — completed source changes and remaining verification.
-- [Release guide](docs/RELEASE-GUIDE.md) — versioning and distribution steps.
-- [AGENTS.md](AGENTS.md) — project rules and native architecture.
+## Documentation
+
+- [Agent engineering guide](docs/AGENT-GUIDE.md)
+- [Application audit](docs/APPLICATION-AUDIT.md)
+- [Implementation checklist](IMPLEMENTATION-PLAN.md)
+- [UX acceptance checklist](docs/UX-ACCEPTANCE.md)
+- [Release guide](docs/RELEASE-GUIDE.md)
+- [Project rules](AGENTS.md)
+
+GitHub Actions runs Android and iOS checks. Review the [workflow results](https://github.com/MohamedJebahi21/vidange-reminder/actions/workflows/native-checks.yml) for the current commit.
