@@ -1,5 +1,7 @@
 # Vidange Reminder (Native Android & iOS)
 
+[Project website](https://mohamedjebahi21.github.io/vidange-reminder/) · [All releases](https://github.com/MohamedJebahi21/vidange-reminder/releases) · [Android preview APK](https://github.com/MohamedJebahi21/vidange-reminder/releases/download/v1.0.0-preview.1/Vidange-Reminder-1.0.0-Android-preview.apk)
+
 100% native vehicle oil-change & maintenance reminder app:
 
 - **Android (`android/`):** Kotlin + Jetpack Compose + Material 3 (`com.vidangereminder.app`, `minSdk 26`, `targetSdk 36`)
@@ -35,3 +37,4 @@ The package tests cover the shared domain and cloud model logic. The Xcode build
 `assets/logo.png` is the source artwork. Android launcher resources live in `android/app/src/main/res/mipmap-*` and use the emblem for adaptive icons. The iOS icon lives in `ios/VidangeReminder/Assets.xcassets/AppIcon.appiconset/`.
 
 See `AGENTS.md` for full architecture and engineering guidelines.
+
