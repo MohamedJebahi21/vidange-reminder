@@ -1,0 +1,94 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		100000000000000000000001 /* VidangeReminderApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000001 /* VidangeReminderApp.swift */; };
+		100000000000000000000002 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000002 /* Models.swift */; };
+		100000000000000000000003 /* MaintenanceCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000003 /* MaintenanceCalculator.swift */; };
+		100000000000000000000004 /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000004 /* AppStore.swift */; };
+		100000000000000000000005 /* SupabaseConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000005 /* SupabaseConfig.swift */; };
+		100000000000000000000006 /* NotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000006 /* NotificationManager.swift */; };
+		100000000000000000000007 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000007 /* Theme.swift */; };
+		100000000000000000000008 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000008 /* ContentView.swift */; };
+		100000000000000000000009 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000009 /* Assets.xcassets */; };
+		100000000000000000000020 /* CloudModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000020; };
+		100000000000000000000021 /* SupabaseClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000021; };
+		100000000000000000000022 /* CloudSyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000022; };
+		100000000000000000000023 /* CloudAccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000023; };
+		100000000000000000000024 /* CloudAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000024; };
+		100000000000000000000025 /* BackgroundSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000025; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		200000000000000000000001 /* VidangeReminderApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VidangeReminderApp.swift; sourceTree = "<group>"; };
+		200000000000000000000002 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		200000000000000000000003 /* MaintenanceCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaintenanceCalculator.swift; sourceTree = "<group>"; };
+		200000000000000000000004 /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
+		200000000000000000000005 /* SupabaseConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseConfig.swift; sourceTree = "<group>"; };
+		200000000000000000000006 /* NotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationManager.swift; sourceTree = "<group>"; };
+		200000000000000000000007 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		200000000000000000000008 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		200000000000000000000009 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		200000000000000000000010 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		200000000000000000000011 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Base.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		200000000000000000000012 /* VidangeReminder.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VidangeReminder.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		200000000000000000000020 /* CloudModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudModels.swift; sourceTree = "<group>"; };
+		200000000000000000000021 /* SupabaseClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseClient.swift; sourceTree = "<group>"; };
+		200000000000000000000022 /* CloudSyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncEngine.swift; sourceTree = "<group>"; };
+		200000000000000000000023 /* CloudAccountStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudAccountStore.swift; sourceTree = "<group>"; };
+		200000000000000000000024 /* CloudAccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudAccountView.swift; sourceTree = "<group>"; };
+		200000000000000000000025 /* BackgroundSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSync.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		300000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		400000000000000000000001 = {isa = PBXGroup; children = (400000000000000000000002, 400000000000000000000003, 400000000000000000000004, 400000000000000000000005,); sourceTree = "<group>"; };
+		400000000000000000000002 /* VidangeReminder */ = {isa = PBXGroup; children = (200000000000000000000001, 200000000000000000000009, 200000000000000000000010, 400000000000000000000006, 400000000000000000000007, 400000000000000000000008, 400000000000000000000009, 400000000000000000000010, 400000000000000000000011,); path = VidangeReminder; sourceTree = "<group>"; };
+		400000000000000000000003 /* Products */ = {isa = PBXGroup; children = (200000000000000000000012,); name = Products; sourceTree = "<group>"; };
+		400000000000000000000004 /* Config */ = {isa = PBXGroup; children = (200000000000000000000011,); path = Config; sourceTree = "<group>"; };
+		400000000000000000000005 /* Sources */ = {isa = PBXGroup; children = (); name = Sources; sourceTree = "<group>"; };
+		400000000000000000000006 /* Models */ = {isa = PBXGroup; children = (200000000000000000000002,); path = Models; sourceTree = "<group>"; };
+		400000000000000000000007 /* Domain */ = {isa = PBXGroup; children = (200000000000000000000003,); path = Domain; sourceTree = "<group>"; };
+		400000000000000000000008 /* Data */ = {isa = PBXGroup; children = (200000000000000000000025, 200000000000000000000023, 200000000000000000000022, 200000000000000000000021, 200000000000000000000020, 200000000000000000000004, 200000000000000000000005,); path = Data; sourceTree = "<group>"; };
+		400000000000000000000009 /* Notifications */ = {isa = PBXGroup; children = (200000000000000000000006,); path = Notifications; sourceTree = "<group>"; };
+		400000000000000000000010 /* Theme */ = {isa = PBXGroup; children = (200000000000000000000007,); path = Theme; sourceTree = "<group>"; };
+		400000000000000000000011 /* Views */ = {isa = PBXGroup; children = (200000000000000000000024, 200000000000000000000008,); path = Views; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		500000000000000000000001 /* VidangeReminder */ = {isa = PBXNativeTarget; buildConfigurationList = 700000000000000000000002; buildPhases = (300000000000000000000002, 300000000000000000000001, 300000000000000000000003,); buildRules = (); dependencies = (); name = VidangeReminder; productName = VidangeReminder; productReference = 200000000000000000000012; productType = "com.apple.product-type.application"; };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		600000000000000000000001 /* Project object */ = {isa = PBXProject; attributes = {LastUpgradeCheck = 1600; TargetAttributes = {500000000000000000000001 = {CreatedOnToolsVersion = 16.0;};};}; buildConfigurationList = 700000000000000000000001; compatibilityVersion = "Xcode 3.2"; developmentRegion = fr; hasScannedForEncodings = 0; knownRegions = (fr, en, ar, Base,); mainGroup = 400000000000000000000001; productRefGroup = 400000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (500000000000000000000001,); };
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		300000000000000000000002 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000009,); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		300000000000000000000003 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000025, 100000000000000000000024, 100000000000000000000023, 100000000000000000000022, 100000000000000000000021, 100000000000000000000020, 100000000000000000000001, 100000000000000000000002, 100000000000000000000003, 100000000000000000000004, 100000000000000000000005, 100000000000000000000006, 100000000000000000000007, 100000000000000000000008,); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		700000000000000000000003 /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = 200000000000000000000011; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; DEVELOPMENT_TEAM = ""; INFOPLIST_FILE = VidangeReminder/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 16.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; PRODUCT_BUNDLE_IDENTIFIER = com.vidangereminder.app; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1"; }; name = Debug; };
+		700000000000000000000004 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = 200000000000000000000011; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; DEVELOPMENT_TEAM = ""; INFOPLIST_FILE = VidangeReminder/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 16.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; PRODUCT_BUNDLE_IDENTIFIER = com.vidangereminder.app; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_OPTIMIZATION_LEVEL = "-O"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1"; }; name = Release; };
+		700000000000000000000005 /* Project Debug */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; SWIFT_VERSION = 5.0; }; name = Debug; };
+		700000000000000000000006 /* Project Release */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; SWIFT_VERSION = 5.0; }; name = Release; };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		700000000000000000000001 /* Build configuration list for PBXProject */ = {isa = XCConfigurationList; buildConfigurations = (700000000000000000000005, 700000000000000000000006,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		700000000000000000000002 /* Build configuration list for PBXNativeTarget */ = {isa = XCConfigurationList; buildConfigurations = (700000000000000000000003, 700000000000000000000004,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+	};
+	rootObject = 600000000000000000000001 /* Project object */;
+}

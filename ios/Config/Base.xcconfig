@@ -1,0 +1,4 @@
+// Optional environment configuration. Only publishable / anon keys belong in the client.
+SUPABASE_URL =
+SUPABASE_ANON_KEY =
+#include? "Supabase.xcconfig"

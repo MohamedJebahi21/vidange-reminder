@@ -1,0 +1,350 @@
+package com.vidangereminder.app.ui
+
+import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.vidangereminder.app.data.AppRepository
+import com.vidangereminder.app.data.CloudPreview
+import com.vidangereminder.app.data.CloudSyncEngine
+import com.vidangereminder.app.data.KeystoreSessionStore
+import com.vidangereminder.app.data.SupabaseAuth
+import com.vidangereminder.app.data.SupabaseDataApi
+import com.vidangereminder.app.data.SupabaseException
+import com.vidangereminder.app.data.SupabaseTransport
+import com.vidangereminder.app.data.SyncConflict
+import com.vidangereminder.app.data.SyncJournal
+import com.vidangereminder.app.data.SyncResult
+import com.vidangereminder.app.data.UrlConnectionSupabaseTransport
+import com.vidangereminder.app.data.SupabaseConfig
+import com.vidangereminder.app.model.AppLanguage
+import com.vidangereminder.app.model.AppState
+import com.vidangereminder.app.model.MaintenanceRecord
+import com.vidangereminder.app.model.ReminderSettings
+import com.vidangereminder.app.model.ThemeMode
+import com.vidangereminder.app.model.Vehicle
+import com.vidangereminder.app.notifications.ReminderScheduler
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.math.max
+import com.vidangereminder.app.domain.Validation
+
+data class CloudAccountUiState(
+    val configured: Boolean,
+    val email: String? = null,
+    val busy: Boolean = false,
+    val message: String? = null,
+    val error: String? = null,
+    val preview: CloudPreview? = null,
+    val migrationRequired: Boolean = false,
+    val conflictCount: Int = 0,
+    val conflicts: List<SyncConflict> = emptyList(),
+    val lastSyncMessage: String? = null,
+    val recovery: Boolean = false,
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val runtime = com.vidangereminder.app.data.CloudRuntime.get(application)
+    private val repository = runtime.repository
+    private val sessionStore = runtime.sessions
+    private val supabaseAuth = runtime.auth
+    private val syncJournal = runtime.journal
+    private val syncEngine = runtime.engine
+    private val cloudMutex = runtime.mutex
+    private var syncJob: Job? = null
+    private var syncAgain = false
+    private var retryJob: Job? = null
+    private var retryAttempt = 0
+    private val connectivity = application.getSystemService(ConnectivityManager::class.java)
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { viewModelScope.launch { syncNow() } }
+    }
+    private val _state = runtime.state
+    val state: StateFlow<AppState> = _state.asStateFlow()
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+    private val _cloud = MutableStateFlow(CloudAccountUiState(SupabaseConfig.isConfigured, sessionStore.load()?.email))
+    val cloud = _cloud.asStateFlow()
+
+    init {
+        reconcileReminders()
+        runCatching { connectivity.registerDefaultNetworkCallback(networkCallback) }
+        if (sessionStore.load() != null && SupabaseConfig.isConfigured) cloudAction { prepareSignedInAccount() }
+    }
+
+    private fun updateState(transform: (AppState) -> AppState): Boolean {
+        return try {
+            val previous = _state.value
+            val next = transform(previous)
+            Validation.state(next)
+            repository.saveState(next)
+            repository.activeOwner?.let { userId ->
+                runCatching { syncJournal.recordStateChanges(userId, previous, next) }
+                    .onFailure { _cloud.value = _cloud.value.copy(error = "Local data saved; sync queue could not be updated: ${it.message}") }
+            }
+            if (sessionStore.load() != null) com.vidangereminder.app.data.CloudRuntime.schedule(getApplication())
+            _state.value = next
+            _error.value = null
+            ReminderScheduler.reconcile(getApplication(), next, repository)
+            syncNow()
+            true
+        } catch (error: IllegalArgumentException) {
+            _error.value = error.message ?: "invalid"
+            false
+        } catch (_: Exception) {
+            _error.value = "save_failed"
+            false
+        }
+    }
+
+    fun clearError() { _error.value = null }
+
+    fun reconcileReminders() {
+        ReminderScheduler.reconcile(getApplication(), _state.value, repository)
+    }
+
+    fun selectVehicle(id: String) {
+        if (_state.value.vehicles.any { it.id == id }) {
+            updateState { it.copy(selectedVehicleId = id) }
+        }
+    }
+
+    fun upsertVehicle(vehicle: Vehicle, correction: Boolean = false): Boolean {
+        return updateState { current ->
+            val exists = current.vehicles.any { it.id == vehicle.id }
+            val updated = if (exists) {
+                current.vehicles.map { if (it.id == vehicle.id) vehicle else it }
+            } else {
+                current.vehicles + vehicle
+            }
+            Validation.vehicle(vehicle, current.vehicles.firstOrNull { it.id == vehicle.id }, current.records, correction)
+            current.copy(
+                vehicles = updated,
+                selectedVehicleId = current.selectedVehicleId ?: vehicle.id,
+                onboardingDone = true,
+            )
+        }
+    }
+
+    fun deleteVehicle(id: String) {
+        updateState { current ->
+            val remaining = current.vehicles.filterNot { it.id == id }
+            current.copy(
+                vehicles = remaining,
+                records = current.records.filterNot { it.vehicleId == id },
+                selectedVehicleId = if (current.selectedVehicleId == id) remaining.firstOrNull()?.id else current.selectedVehicleId,
+            )
+        }
+    }
+
+    fun upsertRecord(record: MaintenanceRecord): Boolean {
+        return updateState { current ->
+            Validation.record(record, current)
+            val exists = current.records.any { it.id == record.id }
+            val updatedRecords = if (exists) {
+                current.records.map { if (it.id == record.id) record else it }
+            } else {
+                current.records + record
+            }
+            val updatedVehicles = current.vehicles.map { v ->
+                if (v.id == record.vehicleId) v.copy(currentMileage = max(v.currentMileage, record.mileage)) else v
+            }
+            current.copy(records = updatedRecords, vehicles = updatedVehicles)
+        }
+    }
+
+    fun deleteRecord(id: String) {
+        updateState { it.copy(records = it.records.filterNot { r -> r.id == id }) }
+    }
+
+    fun updateMileage(vehicleId: String, mileage: Int, correction: Boolean = false): Boolean {
+        return updateState { current ->
+            val vehicle = current.vehicles.firstOrNull { it.id == vehicleId } ?: throw IllegalArgumentException("vehicle")
+            Validation.vehicle(vehicle.copy(currentMileage = mileage), vehicle, current.records, correction)
+            current.copy(
+                vehicles = current.vehicles.map { v ->
+                    if (v.id == vehicleId) v.copy(currentMileage = mileage) else v
+                }
+            )
+        }
+    }
+
+    fun updateReminders(settings: ReminderSettings): Boolean {
+        return updateState { Validation.reminders(settings); it.copy(reminders = settings) }
+    }
+
+    fun setTheme(theme: ThemeMode) {
+        updateState { it.copy(theme = theme) }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        updateState { it.copy(language = language) }
+    }
+
+    fun setCurrency(currency: String) {
+        updateState { it.copy(currency = currency) }
+    }
+
+    fun register(email: String, password: String) = cloudAction {
+        setCloudBusy()
+        runCatching { supabaseAuth.signUp(email, password) }.onSuccess { session ->
+            if (session == null) _cloud.value = _cloud.value.copy(busy = false, message = "Check your email to confirm your account, then sign in.", error = null)
+            else prepareSignedInAccount()
+        }.onFailure { showCloudError(it) }
+    }
+
+    fun signIn(email: String, password: String) = cloudAction {
+        setCloudBusy()
+        runCatching { supabaseAuth.signIn(email, password) }.onSuccess { prepareSignedInAccount() }.onFailure { showCloudError(it) }
+    }
+
+    fun requestPasswordReset(email: String) = cloudAction {
+        setCloudBusy()
+        runCatching { supabaseAuth.requestPasswordReset(email) }
+            .onSuccess { _cloud.value = _cloud.value.copy(busy = false, message = "If the address is registered, a password reset email has been sent.", error = null) }
+            .onFailure { showCloudError(it) }
+    }
+
+    fun signOut() = cloudAction {
+        setCloudBusy()
+        runCatching { supabaseAuth.signOut() }
+            .onSuccess {
+                _state.value = repository.switchProfile(null)
+                _cloud.value = CloudAccountUiState(SupabaseConfig.isConfigured, message = "Signed out. Guest data is available; account data remains cached separately.")
+                reconcileReminders()
+            }
+            .onFailure { showCloudError(it) }
+    }
+
+    private suspend fun prepareSignedInAccount() {
+        val current = sessionStore.load()
+        if (current != null && repository.activeOwner != current.userId) {
+            _state.value = repository.switchProfile(if (syncJournal.isInitialized(current.userId)) current.userId else null)
+        }
+        _cloud.value = _cloud.value.copy(configured = SupabaseConfig.isConfigured, email = current?.email, recovery = current?.recovery == true, busy = true, error = null, message = null)
+        try {
+            val session = supabaseAuth.validSession() ?: throw IllegalStateException("Sign in again to continue")
+            if (!syncJournal.isInitialized(session.userId)) {
+                val preview = syncEngine.preview(session.accessToken)
+                val conflicts = syncJournal.conflicts(session.userId)
+                _cloud.value = _cloud.value.copy(busy = false, preview = preview, migrationRequired = true, conflicts = conflicts, conflictCount = conflicts.size)
+            } else {
+                syncJournal.recoverUnqueuedChanges(session.userId, _state.value)
+                applySync(syncEngine.synchronize(session.userId, session.accessToken, _state.value), "Cloud sync complete")
+            }
+        } catch (e: Exception) { showCloudError(e) }
+    }
+
+    fun chooseCloudData() = cloudAction {
+        val userId = sessionStore.load()?.userId ?: return@cloudAction
+        val preview = _cloud.value.preview ?: return@cloudAction
+        setCloudBusy()
+        runCatching {
+            repository.archiveBeforeCloudMigration(_state.value)
+            val result = syncEngine.acceptCloud(userId, preview)
+            _state.value = repository.switchProfile(userId, result.state)
+            result
+        }
+            .onSuccess { applySync(it, "Cloud data loaded") }.onFailure { showCloudError(it) }
+    }
+
+    fun mergeLocalData() = cloudAction {
+        val session = try { supabaseAuth.validSession() } catch (e: Exception) { showCloudError(e); return@cloudAction } ?: return@cloudAction
+        val preview = _cloud.value.preview ?: return@cloudAction
+        setCloudBusy()
+        runCatching {
+            repository.archiveBeforeCloudMigration(_state.value)
+            _state.value = repository.switchProfile(session.userId, _state.value)
+            syncEngine.mergeLocal(session.userId, session.accessToken, _state.value, preview)
+        }
+            .onSuccess { applySync(it, "Local and cloud data merged") }.onFailure { showCloudError(it) }
+    }
+
+    fun syncNow() {
+        if (!SupabaseConfig.isConfigured || sessionStore.load() == null) return
+        syncAgain = true
+        if (syncJob?.isActive == true) return
+        syncJob = viewModelScope.launch {
+            delay(400)
+            cloudMutex.withLock {
+                do {
+                    syncAgain = false
+                    try {
+                        val session = supabaseAuth.validSession() ?: break
+                        if (!syncJournal.isInitialized(session.userId)) { prepareSignedInAccount(); break }
+                        if (repository.activeOwner != session.userId) break
+                        syncJournal.recoverUnqueuedChanges(session.userId, _state.value)
+                        setCloudBusy()
+                        applySync(syncEngine.synchronize(session.userId, session.accessToken, _state.value), "Last sync just now")
+                    } catch (e: Exception) { showCloudError(e); break }
+                } while (syncAgain)
+            }
+        }
+    }
+
+    fun resolveConflict(conflict: SyncConflict, useLocal: Boolean) = cloudAction {
+        val session = runCatching { supabaseAuth.validSession() }.getOrElse { showCloudError(it); null } ?: return@cloudAction
+        _cloud.value = _cloud.value.copy(busy = true, error = null)
+        runCatching {
+            val latest = syncJournal.conflicts(session.userId).firstOrNull { it.entity == conflict.entity && it.id == conflict.id } ?: conflict
+            if (useLocal) syncEngine.chooseLocal(session.userId, session.accessToken, latest, _state.value)
+            else syncEngine.chooseRemote(session.userId, session.accessToken, latest, _state.value)
+        }.onSuccess { applySync(it, "Conflict choice saved") }.onFailure { showCloudError(it) }
+    }
+
+    fun refreshCloudOnResume() { syncNow() }
+
+    fun receiveAuthLink(link: String) = cloudAction {
+        setCloudBusy()
+        supabaseAuth.receiveAuthLink(link)
+        prepareSignedInAccount()
+    }
+
+    fun updatePassword(password: String) = cloudAction {
+        setCloudBusy()
+        supabaseAuth.updatePassword(password)
+        _cloud.value = _cloud.value.copy(busy = false, recovery = false, message = "Password updated")
+    }
+
+    private fun applySync(result: SyncResult, message: String) {
+        Validation.state(result.state)
+        repository.saveState(result.state)
+        repository.activeOwner?.let { syncJournal.rememberLocalSnapshot(it, result.state) }
+        _state.value = result.state
+        retryAttempt = 0
+        retryJob?.cancel()
+        ReminderScheduler.reconcile(getApplication(), result.state, repository)
+        val session = sessionStore.load()
+        _cloud.value = _cloud.value.copy(busy = false, email = session?.email, migrationRequired = false, preview = null,
+            conflicts = session?.let { syncJournal.conflicts(it.userId) }.orEmpty(), conflictCount = result.conflictCount,
+            lastSyncMessage = if (result.conflictCount > 0) "${message} · ${result.conflictCount} conflict(s) need review" else message, error = null)
+    }
+
+    private fun cloudAction(action: suspend () -> Unit): Job = viewModelScope.launch {
+        cloudMutex.withLock {
+            try { action() } catch (e: Exception) { showCloudError(e) }
+        }
+    }
+
+    private fun setCloudBusy() { _cloud.value = _cloud.value.copy(busy = true, error = null, message = null) }
+    private fun showCloudError(error: Throwable) {
+        _cloud.value = _cloud.value.copy(busy = false, email = sessionStore.load()?.email, error = error.message ?: "Could not reach the cloud service")
+        if (sessionStore.load() != null && retryAttempt < 8 && (error is java.io.IOException || error is SupabaseException && error.status >= 500)) {
+            val waitMillis = (5000L shl retryAttempt++).coerceAtMost(300_000L)
+            retryJob?.cancel()
+            retryJob = viewModelScope.launch { delay(waitMillis); syncNow() }
+        }
+    }
+
+    override fun onCleared() {
+        runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
+        super.onCleared()
+    }
+}

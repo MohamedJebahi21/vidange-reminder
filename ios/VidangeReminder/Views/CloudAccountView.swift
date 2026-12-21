@@ -1,0 +1,77 @@
+import SwiftUI
+
+struct CloudAccountView: View {
+    @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var cloud: CloudAccountStore
+    @State private var email = ""
+    @State private var password = ""
+    @State private var registering = false
+    @State private var confirmCloud = false
+
+    private func text(_ fr: String, _ en: String, _ ar: String) -> String {
+        switch store.state.language { case .fr: return fr; case .en: return en; case .ar: return ar }
+    }
+    var body: some View {
+        Form {
+            if !cloud.configured {
+                Section { Text(text("Le cloud n’est pas configuré. Vos données et rappels locaux restent disponibles.", "Cloud sync is not configured. Local data and reminders remain available.", "المزامنة السحابية غير مهيأة. تظل البيانات والتذكيرات المحلية متاحة.")) }
+            } else if let account = cloud.email {
+                Section(header: Text(text("Compte", "Account", "الحساب"))) {
+                    Text(account).textSelection(.enabled)
+                    if cloud.recovery {
+                        SecureField(text("Nouveau mot de passe", "New password", "كلمة المرور الجديدة"), text: $password).textContentType(.newPassword)
+                        Button(text("Enregistrer le mot de passe", "Save new password", "حفظ كلمة المرور")) { cloud.updatePassword(password); password = "" }.disabled(password.count < 6)
+                    }
+                    Button(text("Synchroniser", "Sync now", "مزامنة الآن")) { cloud.syncNow() }
+                    Button(text("Se déconnecter", "Sign out", "تسجيل الخروج")) { cloud.signOut() }
+                }
+            } else {
+                Section(header: Text(registering ? text("Créer un compte", "Create account", "إنشاء حساب") : text("Connexion", "Sign in", "تسجيل الدخول"))) {
+                    TextField(text("Adresse e-mail", "Email address", "البريد الإلكتروني"), text: $email).keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField(text("Mot de passe", "Password", "كلمة المرور"), text: $password).textContentType(registering ? .newPassword : .password)
+                    Button(registering ? text("Créer un compte", "Create account", "إنشاء حساب") : text("Se connecter", "Sign in", "تسجيل الدخول")) {
+                        if registering { cloud.signUp(email: email, password: password) } else { cloud.signIn(email: email, password: password) }
+                        password = ""
+                    }
+                    Button(registering ? text("J’ai déjà un compte", "I already have an account", "لدي حساب بالفعل") : text("Créer un compte", "Create account", "إنشاء حساب")) { registering.toggle() }
+                    if !registering { Button(text("Mot de passe oublié", "Reset password", "إعادة تعيين كلمة المرور")) { cloud.resetPassword(email: email) }.disabled(!email.contains("@")) }
+                }
+            }
+            if let preview = cloud.preview {
+                Section(header: Text(text("Choisir vos données", "Choose your data", "اختر بياناتك"))) {
+                    Text(text("Sur cet appareil", "On this device", "على هذا الجهاز") + ": \(store.state.vehicles.count) / \(store.state.records.count)")
+                    Text(text("Dans le cloud", "In the cloud", "في السحابة") + ": \(preview.values.filter { $0.entity == "vehicles" && $0.row.isLive }.count) / \(preview.values.filter { $0.entity == "maintenance_records" && $0.row.isLive }.count)")
+                    Text(text("Véhicules / vidanges. Les conflits sont conservés pour votre choix. Aucune donnée cloud n’est écrasée automatiquement.", "Vehicles / oil changes. Conflicts are retained for your review. Cloud data is never overwritten automatically.", "السيارات / تغييرات الزيت. يتم الاحتفاظ بالتعارضات لمراجعتها ولا تستبدل البيانات تلقائياً."))
+                    Button(text("Fusionner appareil et cloud", "Merge device and cloud", "دمج بيانات الجهاز والسحابة")) { cloud.mergeLocal() }
+                    Button(text("Utiliser les données cloud", "Use cloud data", "استخدام البيانات السحابية")) { confirmCloud = true }
+                }
+            }
+            ForEach(cloud.conflicts) { conflict in
+                Section(header: Text(conflict.entity + " · " + conflict.recordId)) {
+                    DisclosureGroup(text("Comparer les versions", "Compare versions", "مقارنة النسخ")) {
+                        Text(text("Appareil", "Device", "الجهاز")).bold()
+                        Text(describe(conflict.local)).font(.caption).textSelection(.enabled)
+                        Text(text("Cloud", "Cloud", "السحابة")).bold()
+                        Text(describe(conflict.remote)).font(.caption).textSelection(.enabled)
+                    }
+                    Button(text("Garder la version appareil", "Keep device version", "الاحتفاظ بنسخة الجهاز")) { cloud.resolve(conflict, local: true) }
+                    Button(text("Garder la version cloud", "Keep cloud version", "الاحتفاظ بالنسخة السحابية")) { cloud.resolve(conflict, local: false) }
+                }
+            }
+            if let message = cloud.message { Section { Text(message).foregroundColor(.secondary) } }
+            if let error = cloud.error { Section { Text(error).foregroundColor(.red); Button(text("Réessayer", "Retry", "إعادة المحاولة")) { cloud.syncNow() } } }
+        }
+        .disabled(cloud.busy)
+        .overlay { if cloud.busy { ProgressView().padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
+        .navigationTitle(text("Compte et sync", "Account & sync", "الحساب والمزامنة"))
+        .alert(text("Charger le cloud ?", "Load cloud data?", "تحميل البيانات السحابية؟"), isPresented: $confirmCloud) {
+            Button(text("Continuer", "Continue", "متابعة")) { cloud.useCloud() }
+            Button(text("Annuler", "Cancel", "إلغاء"), role: .cancel) {}
+        } message: { Text(text("Une copie locale est conservée avant le remplacement des données affichées.", "A local backup is kept before replacing the data shown on this device.", "يتم حفظ نسخة محلية قبل استبدال البيانات المعروضة على الجهاز.")) }
+    }
+    private func describe(_ row: CloudRow) -> String {
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(row.filter { !["user_id", "updated_at", "revision"].contains($0.key) }) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+}

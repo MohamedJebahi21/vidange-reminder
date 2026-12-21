@@ -1,19 +1,23 @@
-node_modules/
-dist/
-.test-build/
-*.tsbuildinfo
-vite.config.js
-vite.config.d.ts
-.env
-.env.*
-!.env.example
-*.log
-*.jks
-*.keystore
-keystore.properties
-local.properties
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+android/supabase.properties
+android/*.jks
+android/*.keystore
+
+# iOS
+ios/DerivedData/
+ios/Config/Supabase.xcconfig
+ios/*.xcworkspace/xcuserdata/
+ios/*.xcodeproj/xcuserdata/
+
+# General
 .DS_Store
-.idea/
-.vscode/
-coverage/
-artifacts/
+Thumbs.db
+*.log
+node_modules/
+ios/.build/
+ios/.swiftpm/

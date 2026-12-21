@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.VidangeReminder" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0C1110</item>
+        <item name="android:statusBarColor">#0C1110</item>
+        <item name="android:navigationBarColor">#0E1411</item>
+    </style>
+</resources>
