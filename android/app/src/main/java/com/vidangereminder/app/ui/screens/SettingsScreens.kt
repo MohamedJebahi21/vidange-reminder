@@ -293,6 +293,11 @@ internal fun RemindersScreen(
         Text(copy.reminders, color = palette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
 
         if (needsPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Text(when (state.language) {
+                AppLanguage.FR -> "Les notifications sont bloquées par Android. Autorisez-les pour recevoir les rappels."
+                AppLanguage.EN -> "Android notifications are not allowed. Allow them to receive reminders."
+                AppLanguage.AR -> "إشعارات Android غير مسموح بها. اسمح بها لتلقي التذكيرات."
+            }, color = palette.warning)
             Button(
                 onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                 colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn),
@@ -416,7 +421,15 @@ internal fun StatisticsScreen(state: AppState, copy: AppCopy, onBack: () -> Unit
             AppLanguage.EN -> "Spending over six months"
             AppLanguage.AR -> "الإنفاق خلال ستة أشهر"
         }, color = palette.textPrimary, fontWeight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (peak <= 0) {
+            Surface(color = palette.panel, shape = RoundedCornerShape(16.dp)) {
+                Text(when (state.language) {
+                    AppLanguage.FR -> "Aucune dépense renseignée sur les six derniers mois. Ajoutez un coût à une vidange pour voir le graphique."
+                    AppLanguage.EN -> "No costs recorded in the last six months. Add a cost to a service to see the chart."
+                    AppLanguage.AR -> "لا توجد تكاليف مسجلة خلال الأشهر الستة الماضية. أضف تكلفة لخدمة لعرض الرسم."
+                }, Modifier.padding(16.dp), color = palette.textMuted)
+            }
+        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             months.forEach { month ->
                 val label = month.month.month.getDisplayName(java.time.format.TextStyle.SHORT, locale)
                 Column(Modifier.weight(1f).semantics {

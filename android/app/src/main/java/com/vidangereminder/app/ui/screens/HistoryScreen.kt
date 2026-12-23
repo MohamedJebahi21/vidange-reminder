@@ -65,13 +65,14 @@ internal fun HistoryScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(copy.history, color = palette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 if (state.vehicles.isNotEmpty()) {
                     Button(
                         onClick = onAdd,
                         colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn),
                         shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -96,6 +97,11 @@ internal fun HistoryScreen(
                     Column(modifier = Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(copy.noHistory, color = palette.textPrimary, fontWeight = FontWeight.Bold)
                         Text(copy.noHistoryBody, color = palette.textMuted, fontSize = 13.sp)
+                        if (state.vehicles.isNotEmpty()) {
+                            Button(onClick = onAdd, colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn)) {
+                                Text(copy.addChange)
+                            }
+                        }
                     }
                 }
             }

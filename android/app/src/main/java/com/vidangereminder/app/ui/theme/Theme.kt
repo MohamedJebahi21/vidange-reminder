@@ -77,6 +77,10 @@ fun VidangeTheme(themeMode: ThemeMode, content: @Composable () -> Unit) {
         darkColorScheme(
             primary = palette.accent,
             onPrimary = palette.accentOn,
+            secondaryContainer = palette.accentSoft,
+            onSecondaryContainer = palette.accent,
+            primaryContainer = palette.accentSoft,
+            onPrimaryContainer = palette.accent,
             background = palette.background,
             onBackground = palette.textPrimary,
             surface = palette.panel,
@@ -87,6 +91,10 @@ fun VidangeTheme(themeMode: ThemeMode, content: @Composable () -> Unit) {
         lightColorScheme(
             primary = palette.accent,
             onPrimary = palette.accentOn,
+            secondaryContainer = palette.accentSoft,
+            onSecondaryContainer = palette.accent,
+            primaryContainer = palette.accentSoft,
+            onPrimaryContainer = palette.accent,
             background = palette.background,
             onBackground = palette.textPrimary,
             surface = palette.panel,

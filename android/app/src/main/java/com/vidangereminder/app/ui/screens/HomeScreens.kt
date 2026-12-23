@@ -274,7 +274,7 @@ internal fun DashboardScreen(
                 shape = RoundedCornerShape(24.dp),
                 border = BorderStroke(1.dp, palette.border),
             ) {
-                Column(modifier = Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(palette.panelElevated, palette.panel))).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(palette.panelElevated, palette.panel))).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         StatusBadge(summary.status, copy)
                         Column(horizontalAlignment = Alignment.End) {
@@ -293,17 +293,7 @@ internal fun DashboardScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                         }
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
-                            CircularProgressIndicator(
-                                progress = { summary.progress },
-                                modifier = Modifier.fillMaxSize(),
-                                color = progressColor,
-                                trackColor = palette.track,
-                                strokeWidth = 6.dp,
-                                strokeCap = StrokeCap.Round,
-                            )
-                            Text("${(summary.progress * 100).toInt()}%", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
+                        Text("${(summary.progress * 100).toInt()}%", color = palette.textMuted, fontSize = 13.sp)
                     }
 
                     LinearProgressIndicator(
@@ -313,19 +303,9 @@ internal fun DashboardScreen(
                         trackColor = palette.track,
                     )
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MetricTile(Modifier.weight(1f), copy.remaining, "${max(0L, summary.remainingDays)} ${copy.days}", Icons.Rounded.CalendarToday)
-                        MetricTile(Modifier.weight(1f), copy.dueMileage, "${formatNum(summary.nextMileage, state.language)} ${copy.km}", Icons.Rounded.Speed)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MetricTile(Modifier.weight(1f), copy.dueDate, formatDate(summary.nextDate, state.language), Icons.Rounded.Notifications)
-                        MetricTile(
-                            Modifier.weight(1f),
-                            copy.last,
-                            summary.latest?.let { formatDate(MaintenanceCalculator.parseLocalDate(it.date), state.language) } ?: "—",
-                            Icons.Rounded.Build,
-                        )
-                    }
+                    Text("${copy.dueDate} · ${formatDate(summary.nextDate, state.language)} · ${max(0L, summary.remainingDays)} ${copy.days}", color = palette.textMuted, fontSize = 13.sp)
+                    Text("${copy.dueMileage} · ${formatNum(summary.nextMileage, state.language)} ${copy.km}", color = palette.textMuted, fontSize = 13.sp)
+                    Text("${copy.last} · ${summary.latest?.let { formatDate(MaintenanceCalculator.parseLocalDate(it.date), state.language) } ?: "—"}", color = palette.textMuted, fontSize = 13.sp)
                 }
             }
         }
@@ -485,14 +465,6 @@ internal fun VehiclesScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         StatusBadge(summary.status, copy)
-                        Row {
-                            IconButton(onClick = { onEdit(vehicle) }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = copy.edit, tint = palette.textMuted)
-                            }
-                            IconButton(onClick = { pendingDelete = vehicle.id }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = copy.delete, tint = palette.danger)
-                            }
-                        }
                     }
                     Text(vehicle.name, color = palette.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     if (vehicle.fuel != FuelType.ELECTRIC) {
@@ -512,6 +484,16 @@ internal fun VehiclesScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("${formatNum(vehicle.currentMileage, state.language)} ${copy.km}", color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
                         Text("${copy.intervalLabel}: ${formatNum(vehicle.kmInterval, state.language)} ${copy.km}", color = palette.textMuted, fontSize = 13.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { onEdit(vehicle) }) {
+                            Icon(Icons.Rounded.Edit, contentDescription = null, tint = palette.accent)
+                            Text(copy.edit, color = palette.accent)
+                        }
+                        TextButton(onClick = { pendingDelete = vehicle.id }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = null, tint = palette.danger)
+                            Text(copy.delete, color = palette.danger)
+                        }
                     }
                 }
             }

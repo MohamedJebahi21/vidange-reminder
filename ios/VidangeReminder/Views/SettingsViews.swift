@@ -121,12 +121,17 @@ struct StatisticsView: View {
                 }
             }
             Section(store.state.language.text("Dépenses sur six mois", "Spending over six months", "الإنفاق خلال ستة أشهر")) {
+                if months.allSatisfy({ $0.amount == 0 }) {
+                    Text(store.state.language.text("Ajoutez un coût à une vidange pour voir le graphique.", "Add a cost to a service to see the chart.", "أضف تكلفة لخدمة لعرض الرسم."))
+                        .foregroundColor(.secondary)
+                } else {
                 Chart(months) { month in
                     BarMark(x: .value(store.state.language.text("Mois", "Month", "الشهر"), month.month, unit: .month),
                             y: .value(store.state.language.text("Coût", "Cost", "التكلفة"), month.amount))
                         .foregroundStyle(Color.vrAccent)
                 }
                 .frame(height: 180)
+                }
             }
         }
         .navigationTitle(store.state.language == .en ? "Statistics" : (store.state.language == .ar ? "الإحصائيات" : "Statistiques"))

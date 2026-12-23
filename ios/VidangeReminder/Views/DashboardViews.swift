@@ -206,6 +206,10 @@ struct VehiclesView: View {
                         Label(store.state.language.text("Modifier", "Edit", "تعديل"), systemImage: "pencil")
                     }
                     .buttonStyle(.borderless)
+                    Button(role: .destructive) { pendingDelete = vehicle } label: {
+                        Label(store.state.language.text("Supprimer", "Delete", "حذف"), systemImage: "trash")
+                    }
+                    .buttonStyle(.borderless)
                     if vehicle.fuel != .electric {
                         Toggle(store.state.language.text("Rappels", "Reminders", "التذكيرات"), isOn: Binding(
                             get: { !(store.state.disabledReminderVehicleIds?.contains(vehicle.id) ?? false) },
@@ -238,6 +242,17 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             List {
+                if store.state.records.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(store.state.language.text("Aucune vidange enregistrée", "No services recorded", "لا توجد خدمات مسجلة")).font(.headline)
+                        Text(store.state.language.text("Votre historique apparaîtra après votre première vidange.", "Your history will appear after your first service.", "سيظهر السجل بعد أول خدمة."))
+                            .foregroundColor(.vrMuted)
+                        if !store.state.vehicles.isEmpty {
+                            Button(store.state.language.text("Enregistrer une vidange", "Log oil change", "تسجيل تغيير الزيت"), action: onAdd)
+                                .frame(minHeight: 44)
+                        }
+                    }
+                }
                 ForEach(store.state.records.sorted(by: { $0.date > $1.date })) { record in
                     Button { onEdit(record) } label: {
                     HStack {

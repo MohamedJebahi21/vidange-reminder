@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -117,9 +118,11 @@ internal fun VehicleFormSheet(
     var oilType by remember { mutableStateOf(initial?.oilType ?: "") }
     var fuel by remember { mutableStateOf(initial?.fuel ?: FuelType.PETROL) }
     var inputError by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(inputError) { if (inputError) scroll.animateScrollTo(0) }
 
     Column(
-        modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(scroll).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(if (initial == null) copy.addVehicle else copy.editVehicle, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -201,6 +204,8 @@ internal fun RecordFormSheet(
     var oilType by remember { mutableStateOf(initial?.oilType ?: "") }
     var showDatePicker by remember { mutableStateOf(false) }
     var inputError by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(inputError) { if (inputError) scroll.animateScrollTo(0) }
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = runCatching {
             LocalDate.parse(date).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -208,7 +213,7 @@ internal fun RecordFormSheet(
     )
 
     Column(
-        modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(scroll).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(if (initial == null) copy.addChange else copy.editChange, fontSize = 20.sp, fontWeight = FontWeight.Bold)
