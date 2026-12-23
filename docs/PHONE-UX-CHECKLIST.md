@@ -8,4 +8,6 @@
 - [x] Keep native keyboard navigation and scroll to form errors.
 - [x] Clarify vehicle actions.
 - [x] Build and test Android locally.
-- [ ] Verify iOS through CI and inspect updated screens on an unlocked phone.
+- [x] Verify Android and iOS through [native CI](https://github.com/MohamedJebahi21/vidange-reminder/actions/runs/51446552649).
+
+The updated Android build was installed on the connected phone. Visual reinspection was blocked by the locked or sleeping display. Device acceptance remains pending.
