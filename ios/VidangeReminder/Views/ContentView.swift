@@ -17,7 +17,10 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-        if !store.state.onboardingDone && store.state.vehicles.isEmpty {
+        if store.storageUnavailable {
+            Text(label("Les données locales n’ont pas pu être lues. Les fichiers existants ont été conservés. Fermez puis rouvrez l’application pour réessayer.", "Local data could not be read. Existing files have been preserved. Close and reopen the app to retry.", "تعذرت قراءة البيانات المحلية. تم الاحتفاظ بالملفات الموجودة. أغلق التطبيق وافتحه للمحاولة مجددًا."))
+                .padding(24)
+        } else if !store.state.onboardingDone && store.state.vehicles.isEmpty {
             OnboardingView(onStart: { showAddVehicle = true }, onAccount: { showAccount = true })
                 .sheet(isPresented: $showAccount) { NavigationStack { CloudAccountView() } }
                 .onChange(of: cloud.recovery) { value in if value { showAccount = true } }
@@ -69,8 +72,12 @@ struct ContentView: View {
         .onAppear { openPendingReminder() }
         .onReceive(NotificationCenter.default.publisher(for: .vidangeReminderOpened)) { _ in openPendingReminder() }
         .alert(label("Enregistrement impossible", "Unable to save", "تعذر الحفظ"),
-               isPresented: Binding(get: { store.error == "save_failed" }, set: { if !$0 { store.clearError() } })) {
+               isPresented: Binding(get: { store.error == "save_failed" || store.error == "storage_failed" }, set: { if !$0 { store.clearError() } })) {
             Button(label("OK", "OK", "موافق")) { store.clearError() }
+        } message: {
+            if store.error == "storage_failed" {
+                Text(label("Les données locales n’ont pas pu être lues. Les fichiers existants ont été conservés.", "Local data could not be read. Existing files have been preserved.", "تعذرت قراءة البيانات المحلية. تم الاحتفاظ بالملفات الموجودة."))
+            }
         }
     }
 

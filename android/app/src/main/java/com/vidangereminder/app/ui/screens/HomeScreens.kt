@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -34,6 +36,8 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -242,26 +246,54 @@ internal fun DashboardScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(vehicle.name, color = palette.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(when (state.language) {
+                        AppLanguage.FR -> "Tableau de bord"
+                        AppLanguage.EN -> "Dashboard"
+                        AppLanguage.AR -> "لوحة القيادة"
+                    }, color = palette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Text("${vehicle.brand} · ${vehicle.model} · ${vehicle.year}", color = palette.textMuted, fontSize = 13.sp)
-                }
-                IconButton(
-                    onClick = onAddVehicle,
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(palette.accentSoft),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = copy.addVehicle, tint = palette.accent)
                 }
             }
         }
 
-        if (state.vehicles.size > 1) {
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(state.vehicles, key = { it.id }) { item ->
-                        FilterChip(
-                            selected = item.id == vehicle.id,
-                            onClick = { onSelectVehicle(item.id) },
-                            label = { Text(item.name) },
+        item {
+            var expanded by remember { mutableStateOf(false) }
+            val choose = when (state.language) {
+                AppLanguage.FR -> "Véhicule actif"
+                AppLanguage.EN -> "Active vehicle"
+                AppLanguage.AR -> "السيارة الحالية"
+            }
+            Surface(
+                color = palette.panel,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, palette.border),
+            ) {
+                Box {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { expanded = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.DirectionsCar, contentDescription = null, tint = palette.accent)
+                        Column(Modifier.weight(1f)) {
+                            Text(choose, color = palette.textMuted, fontSize = 12.sp)
+                            Text(vehicle.name, color = palette.textPrimary, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = palette.accent)
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        state.vehicles.forEach { item ->
+                            DropdownMenuItem(
+                                text = { Text(item.name) },
+                                trailingIcon = { if (item.id == vehicle.id) Icon(Icons.Rounded.Check, contentDescription = null) },
+                                onClick = { expanded = false; onSelectVehicle(item.id) },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(copy.addVehicle) },
+                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                            onClick = { expanded = false; onAddVehicle() },
                         )
                     }
                 }
@@ -503,7 +535,11 @@ internal fun VehiclesScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(copy.delete) },
-            text = { Text(copy.deleteConfirm) },
+            text = { Text(when (state.language) {
+                AppLanguage.FR -> "Ce véhicule et son historique seront supprimés."
+                AppLanguage.EN -> "This vehicle and its service history will be deleted."
+                AppLanguage.AR -> "سيتم حذف السيارة وسجل صيانتها."
+            }) },
             confirmButton = { TextButton(onClick = { onDelete(id); pendingDelete = null }) { Text(copy.delete) } },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(copy.cancel) } },
         )

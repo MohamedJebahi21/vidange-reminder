@@ -1,0 +1,52 @@
+package com.vidangereminder.app
+
+import com.vidangereminder.app.data.AppRepository
+import com.vidangereminder.app.model.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class LocalStorageTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private fun sample(): AppState {
+        val first = Vehicle(id = "v1", name = "Nissan", brand = "Nissan", model = "Micra", year = "2020", currentMileage = 12000)
+        val second = Vehicle(id = "v2", name = "Peugeot", brand = "Peugeot", model = "208", year = "2022", currentMileage = 8000, kmInterval = 15000)
+        return AppState(
+            vehicles = listOf(first, second),
+            records = listOf(
+                MaintenanceRecord(id = "r1", vehicleId = "v1", date = "2020-01-01", mileage = 10000, notes = "Filter"),
+                MaintenanceRecord(id = "r2", vehicleId = "v2", date = "2021-01-01", mileage = 7000, cost = 42.5)
+            ),
+            selectedVehicleId = "v2", onboardingDone = true, language = AppLanguage.AR
+        )
+    }
+
+    @Test fun multipleVehiclesAndHistorySurviveReopening() {
+        val state = sample()
+        AppRepository(folder.root).saveState(state)
+        assertEquals(state, AppRepository(folder.root).loadState())
+    }
+
+    @Test fun damagedPrimaryRecoversPreviousSnapshot() {
+        val repository = AppRepository(folder.root)
+        val state = sample()
+        repository.saveState(state)
+        repository.saveState(state.copy(selectedVehicleId = "v1"))
+        folder.root.resolve("vidange_state_v1.json").writeText("damaged")
+        val reopened = AppRepository(folder.root)
+        assertEquals(state, reopened.loadState())
+        assertTrue(reopened.recoveredFromBackup)
+    }
+
+    @Test fun unreadableDataCannotBeOverwritten() {
+        val file = folder.root.resolve("vidange_state_v1.json")
+        file.writeText("unreadable")
+        val repository = AppRepository(folder.root)
+        repository.loadState()
+        assertTrue(repository.storageUnavailable)
+        assertTrue(runCatching { repository.saveState(sample()) }.isFailure)
+        assertEquals("unreadable", file.readText())
+    }
+}

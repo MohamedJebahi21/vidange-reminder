@@ -16,6 +16,7 @@ class AppRepository(private val directory: File) {
     constructor(context: Context) : this(context.filesDir)
     companion object { val lock = Any() }
     var recoveredFromBackup = false; private set
+    var storageUnavailable = false; private set
     private val stateFile = File(directory, "vidange_state_v1.json")
     private val ledgerFile = File(directory, "notification_ledger_v1.json")
     var activeOwner: String? = null; private set
@@ -29,7 +30,7 @@ class AppRepository(private val directory: File) {
                 decode(text)
             } catch (error: Exception) {
                 val backup = File(stateFile.path + ".bak")
-                if (!backup.exists()) return@synchronized AppState()
+                if (!backup.exists()) { storageUnavailable = true; return@synchronized AppState() }
                 try {
                     val restored = decode(backup.readText())
                     activeOwner = JSONObject(backup.readText()).optString("_owner").takeIf { it.isNotBlank() }
@@ -39,6 +40,7 @@ class AppRepository(private val directory: File) {
                     recoveredFromBackup = true
                     restored
                 } catch (_: Exception) {
+                    storageUnavailable = true
                     AppState()
                 }
             }
@@ -177,6 +179,7 @@ class AppRepository(private val directory: File) {
     }
 
     fun saveState(state: AppState) = synchronized(lock) {
+        check(!storageUnavailable) { "Local data could not be read. Existing files have been preserved." }
         com.vidangereminder.app.domain.Validation.state(state)
         AtomicStore(stateFile).write(JSONObject(encode(state)).put("_owner", activeOwner ?: "").toString())
     }

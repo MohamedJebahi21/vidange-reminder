@@ -10,28 +10,48 @@ final class AppStore: ObservableObject {
 
     private let fileURL: URL
     private let backupURL: URL
+    let storageUnavailable: Bool
 
     init() {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         self.fileURL = dir.appendingPathComponent("vidange_state_v1.json")
         self.backupURL = dir.appendingPathComponent("vidange_state_v1.json.bak")
-        self.state = Self.load(from: fileURL, backup: backupURL)
+        let loaded = Self.load(from: fileURL, backup: backupURL)
+        self.state = loaded.state
+        self.storageUnavailable = loaded.unavailable
         self.error = nil
         self.cloud = CloudAccountStore(store: self, directory: dir)
         CloudBackgroundSync.store = self
         NotificationManager.reconcile(state: self.state)
     }
 
-    private static func load(from url: URL, backup: URL) -> AppState {
+    private static func load(from url: URL, backup: URL) -> (state: AppState, unavailable: Bool) {
+        let files = FileManager.default
         let decoder = JSONDecoder()
-        if let data = try? Data(contentsOf: url), let decoded = try? decoder.decode(AppState.self, from: data), decoded.schemaVersion <= 3 {
-            return decoded
+        func decode(_ data: Data) -> AppState? {
+            guard let state = try? decoder.decode(AppState.self, from: data), state.schemaVersion <= 3 else { return nil }
+            return state
         }
-        if let data = try? Data(contentsOf: backup), let decoded = try? decoder.decode(AppState.self, from: data), decoded.schemaVersion <= 3 {
-            return decoded
+        if let data = try? Data(contentsOf: url), let decoded = decode(data) {
+            return (decoded, false)
         }
-        return AppState()
+        if !files.fileExists(atPath: url.path) && !files.fileExists(atPath: backup.path) {
+            return (AppState(), false)
+        }
+        if let data = try? Data(contentsOf: backup), let decoded = decode(data) {
+            do {
+                if files.fileExists(atPath: url.path) {
+                    let preserved = url.appendingPathExtension("damaged-\(UUID().uuidString)")
+                    try files.copyItem(at: url, to: preserved)
+                }
+                try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                return (decoded, false)
+            } catch {
+                return (decoded, true)
+            }
+        }
+        return (AppState(), true)
     }
 
     @discardableResult
@@ -56,6 +76,7 @@ final class AppStore: ObservableObject {
     }
 
     private func persist(_ value: AppState) throws {
+        guard !storageUnavailable else { throw CocoaError(.fileReadCorruptFile) }
         var snapshot = value
         snapshot.schemaVersion = 3
         let data = try JSONEncoder().encode(snapshot)
@@ -130,11 +151,12 @@ final class AppStore: ObservableObject {
 
     func upsertVehicle(_ vehicle: Vehicle, correction: Bool = false) -> Bool {
         guard validateVehicle(vehicle, correction: correction) else { return false }
+        let exists = state.vehicles.contains(where: { $0.id == vehicle.id })
         return update { next in
             if let idx = next.vehicles.firstIndex(where: { $0.id == vehicle.id }) {
                 next.vehicles[idx] = vehicle
             } else { next.vehicles.append(vehicle) }
-            next.selectedVehicleId = next.selectedVehicleId ?? vehicle.id
+            next.selectedVehicleId = exists ? (next.selectedVehicleId ?? vehicle.id) : vehicle.id
             next.onboardingDone = true
         }
     }

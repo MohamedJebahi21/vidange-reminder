@@ -12,8 +12,20 @@ A native Android and iOS companion for tracking vehicle oil changes, mileage and
 - Offline backup export and merge import
 - Optional cloud sync
 - French, English and Arabic with right-to-left support
-- Adaptive navy, teal and blue light and dark themes
+- Adaptive slate and teal light and dark themes
 - Native keyboard navigation, scrollable forms and accessible controls
+
+## Vehicles and saved data
+
+Add vehicles from the dashboard vehicle selector or the Vehicles tab. Each vehicle has its own configuration, mileage and service history. The dashboard switches to a newly added vehicle automatically.
+
+Changes are saved locally and remain available after closing or updating the app. Use Settings to export a backup and merge it on another device. Removing the app or clearing its data can remove local records. Export a backup beforehand. Deleting a vehicle also deletes its associated service history after confirmation.
+
+If the primary local file cannot be read, the app attempts to recover its previous backup. If recovery fails, the app preserves the existing files and prevents new writes.
+
+## Design references
+
+The native interface follows the color roles and accessibility guidance in [Material Design 3](https://m3.material.io/styles/color/the-color-system/) and [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/color/). The palette uses teal for actions and labeled status colors for maintenance alerts.
 
 ## Platforms
 

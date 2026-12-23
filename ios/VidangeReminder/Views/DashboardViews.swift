@@ -67,6 +67,37 @@ struct DashboardView: View {
                             kmFirstThreshold: store.state.reminders.kmFirst,
                             daysBeforeThreshold: store.state.reminders.daysBefore
                         )
+                        Menu {
+                            ForEach(store.state.vehicles) { item in
+                                Button { onSelectVehicle(item.id) } label: {
+                                    if item.id == vehicle.id {
+                                        Label(item.name, systemImage: "checkmark")
+                                    } else {
+                                        Text(item.name)
+                                    }
+                                }
+                            }
+                            Button(action: onAddVehicle) {
+                                Label(store.state.language.text("Ajouter un véhicule", "Add vehicle", "إضافة سيارة"), systemImage: "plus")
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "car.side").foregroundColor(.vrAccent)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(store.state.language.text("Véhicule actif", "Active vehicle", "السيارة الحالية"))
+                                        .font(.caption).foregroundColor(.vrMuted)
+                                    Text(vehicle.name).font(.subheadline.bold()).foregroundColor(.primary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.up.chevron.down").foregroundColor(.vrAccent)
+                            }
+                            .padding(16)
+                            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                            .background(Color.vrHeroEnd)
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.vrBorder, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
                         VStack(alignment: .leading, spacing: 14) {
                             HStack {
                                 Text(statusText(summary.status))
@@ -228,6 +259,8 @@ struct VehiclesView: View {
             .alert(store.state.language.text("Supprimer le véhicule ?", "Delete vehicle?", "حذف السيارة؟"), isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
                 Button(store.state.language.text("Supprimer", "Delete", "حذف"), role: .destructive) { if let pendingDelete { store.deleteVehicle(id: pendingDelete.id) }; pendingDelete = nil }
                 Button(store.state.language.text("Annuler", "Cancel", "إلغاء"), role: .cancel) { pendingDelete = nil }
+            } message: {
+                Text(store.state.language.text("Ce véhicule et son historique seront supprimés.", "This vehicle and its service history will be deleted.", "سيتم حذف السيارة وسجل صيانتها."))
             }
         }
     }
@@ -258,7 +291,7 @@ struct HistoryView: View {
                     HStack {
                         VStack(alignment: .leading) {
                             Text(record.date.formatted(date: .abbreviated, time: .omitted)).font(.headline)
-                            Text("\(record.mileage.formatted()) km \(record.garage.isEmpty ? "" : "· \(record.garage)")")
+                            Text("\(store.state.vehicles.first(where: { $0.id == record.vehicleId })?.name ?? "—") · \(record.mileage.formatted()) km \(record.garage.isEmpty ? "" : "· \(record.garage)")")
                                 .font(.caption)
                                 .foregroundColor(.vrMuted)
                         }

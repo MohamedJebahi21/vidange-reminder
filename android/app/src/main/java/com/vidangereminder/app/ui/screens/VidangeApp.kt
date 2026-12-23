@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,6 +88,19 @@ fun VidangeApp(viewModel: MainViewModel) {
     val cloud by viewModel.cloud.collectAsState()
     val palette = LocalVidangePalette.current
     val copy = copyFor(state.language)
+    if (viewModel.storageUnavailable) {
+        Box(Modifier.fillMaxSize().background(palette.background).padding(24.dp), contentAlignment = Alignment.Center) {
+            Text(
+                when (state.language) {
+                    AppLanguage.FR -> "Les données locales n’ont pas pu être lues. Les fichiers existants ont été conservés. Fermez puis rouvrez l’application pour réessayer."
+                    AppLanguage.EN -> "Local data could not be read. Existing files have been preserved. Close and reopen the app to retry."
+                    AppLanguage.AR -> "تعذرت قراءة البيانات المحلية. تم الاحتفاظ بالملفات الموجودة. أغلق التطبيق وافتحه للمحاولة مجددًا."
+                },
+                color = palette.textPrimary,
+            )
+        }
+        return
+    }
     val layoutDirection = if (state.language == AppLanguage.AR) LayoutDirection.Rtl else LayoutDirection.Ltr
 
     var currentView by remember { mutableStateOf(AppView.HOME) }
@@ -210,7 +224,8 @@ fun VidangeApp(viewModel: MainViewModel) {
                         AppView.HISTORY -> HistoryScreen(
                             state = state,
                             copy = copy,
-                            onAdd = {
+                            onAdd = { vehicleId ->
+                                if (vehicleId != null) viewModel.selectVehicle(vehicleId)
                                 editingRecord = null
                                 activeSheet = SheetMode.RECORD
                             },

@@ -48,7 +48,7 @@ import com.vidangereminder.app.ui.theme.LocalVidangePalette
 internal fun HistoryScreen(
     state: AppState,
     copy: AppCopy,
-    onAdd: () -> Unit,
+    onAdd: (String?) -> Unit,
     onEdit: (MaintenanceRecord) -> Unit,
     onDelete: (String) -> Unit,
 ) {
@@ -69,7 +69,7 @@ internal fun HistoryScreen(
                 Text(copy.history, color = palette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 if (state.vehicles.isNotEmpty() && filtered.isNotEmpty()) {
                     Button(
-                        onClick = onAdd,
+                        onClick = { onAdd(filterVehicleId) },
                         colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
@@ -98,7 +98,7 @@ internal fun HistoryScreen(
                         Text(copy.noHistory, color = palette.textPrimary, fontWeight = FontWeight.Bold)
                         Text(copy.noHistoryBody, color = palette.textMuted, fontSize = 13.sp)
                         if (state.vehicles.isNotEmpty()) {
-                            Button(onClick = onAdd, colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn)) {
+                            Button(onClick = { onAdd(filterVehicleId) }, colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn)) {
                                 Text(copy.addChange)
                             }
                         }

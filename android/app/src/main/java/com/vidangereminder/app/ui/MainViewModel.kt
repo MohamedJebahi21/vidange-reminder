@@ -69,6 +69,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     private val _state = runtime.state
     val state: StateFlow<AppState> = _state.asStateFlow()
+    val storageUnavailable: Boolean get() = repository.storageUnavailable
     private val _reminderRoute = MutableStateFlow<String?>(null)
     val reminderRoute: StateFlow<String?> = _reminderRoute.asStateFlow()
 
@@ -145,7 +146,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             Validation.vehicle(vehicle, current.vehicles.firstOrNull { it.id == vehicle.id }, current.records, correction)
             current.copy(
                 vehicles = updated,
-                selectedVehicleId = current.selectedVehicleId ?: vehicle.id,
+                selectedVehicleId = if (!exists) vehicle.id else current.selectedVehicleId ?: vehicle.id,
                 onboardingDone = true,
             )
         }
