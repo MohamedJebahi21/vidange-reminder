@@ -85,6 +85,12 @@ fun VidangeTheme(themeMode: ThemeMode, content: @Composable () -> Unit) {
             onBackground = palette.textPrimary,
             surface = palette.panel,
             onSurface = palette.textPrimary,
+            onSurfaceVariant = palette.textMuted,
+            surfaceVariant = palette.panelElevated,
+            surfaceContainer = palette.panelElevated,
+            surfaceContainerHigh = palette.panelElevated,
+            outline = palette.textMuted,
+            outlineVariant = palette.border,
             error = palette.danger,
         )
     } else {
@@ -99,6 +105,12 @@ fun VidangeTheme(themeMode: ThemeMode, content: @Composable () -> Unit) {
             onBackground = palette.textPrimary,
             surface = palette.panel,
             onSurface = palette.textPrimary,
+            onSurfaceVariant = palette.textMuted,
+            surfaceVariant = palette.panelElevated,
+            surfaceContainer = palette.panelElevated,
+            surfaceContainerHigh = palette.panelElevated,
+            outline = palette.textMuted,
+            outlineVariant = palette.border,
             error = palette.danger,
         )
     }

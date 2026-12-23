@@ -282,7 +282,7 @@ internal fun DashboardScreen(
                         }
                         Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = palette.accent)
                     }
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, containerColor = palette.panelElevated) {
                         state.vehicles.forEach { item ->
                             DropdownMenuItem(
                                 text = { Text(item.name) },
