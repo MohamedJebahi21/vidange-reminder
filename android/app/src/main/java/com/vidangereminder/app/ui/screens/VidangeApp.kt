@@ -293,6 +293,7 @@ fun VidangeApp(viewModel: MainViewModel) {
                         RecordFormSheet(
                             vehicle = selectedVehicle,
                             initial = editingRecord,
+                            language = state.language,
                             copy = copy,
                             onCancel = { activeSheet = null },
                             onSave = {

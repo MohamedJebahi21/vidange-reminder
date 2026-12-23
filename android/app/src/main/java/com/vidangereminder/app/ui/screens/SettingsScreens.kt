@@ -312,7 +312,7 @@ internal fun RemindersScreen(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(copy.enableReminders, color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
-                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                    Switch(checked = enabled && !needsPermission, enabled = !needsPermission, onCheckedChange = { enabled = it })
                 }
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(when (state.language) {
@@ -398,7 +398,7 @@ internal fun StatisticsScreen(state: AppState, copy: AppCopy, onBack: () -> Unit
             MetricTile(Modifier.weight(1f), copy.totalSpent, formatMoney(totalSpent, state.currency), Icons.Rounded.BarChart)
             MetricTile(Modifier.weight(1f), copy.totalServices, state.records.size.toString(), Icons.Rounded.Build)
         }
-        MetricTile(Modifier.fillMaxWidth(), copy.avgCost, formatMoney(avgCost, state.currency), Icons.Rounded.Speed)
+        MetricTile(Modifier.fillMaxWidth(), copy.avgCost, if (costs.isEmpty()) "—" else formatMoney(avgCost, state.currency), Icons.Rounded.Speed)
         val vehicleCosts = MaintenanceCalculator.vehicleCosts(state)
         if (vehicleCosts.isNotEmpty()) {
             Text(when (state.language) {

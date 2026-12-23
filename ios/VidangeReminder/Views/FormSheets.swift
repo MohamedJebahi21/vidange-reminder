@@ -108,6 +108,9 @@ struct RecordFormSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Text(vehicle.name).font(.headline)
+                }
                 DatePicker(store.state.language.text("Date", "Date", "التاريخ"), selection: $date, displayedComponents: .date)
                 TextField(store.state.language.text("Kilométrage (km)", "Mileage (km)", "المسافة (كم)"), text: $mileage).keyboardType(.numberPad).formFocus(.mileage, focus: $focus, next: .oilBrand)
                 TextField(store.state.language.text("Marque d’huile", "Oil brand", "علامة الزيت"), text: $oilBrand).formFocus(.oilBrand, focus: $focus, next: .viscosity)

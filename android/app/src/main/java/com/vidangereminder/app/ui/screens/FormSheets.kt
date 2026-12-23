@@ -188,6 +188,7 @@ internal fun VehicleFormSheet(
 internal fun RecordFormSheet(
     vehicle: Vehicle,
     initial: MaintenanceRecord?,
+    language: AppLanguage,
     copy: AppCopy,
     onCancel: () -> Unit,
     onSave: (MaintenanceRecord) -> Unit,
@@ -217,9 +218,11 @@ internal fun RecordFormSheet(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(if (initial == null) copy.addChange else copy.editChange, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(vehicle.name, color = palette.textMuted, fontWeight = FontWeight.SemiBold)
         if (inputError) Text(copy.invalidInput, color = palette.danger)
         OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("${copy.date} · $date")
+            val displayDate = runCatching { formatDate(LocalDate.parse(date), language) }.getOrDefault(date)
+            Text("${copy.date} · $displayDate")
         }
         FormTextField(value = mileage, onValueChange = { mileage = it.filter(Char::isDigit) }, label = { Text(copy.current) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
         FormPair(

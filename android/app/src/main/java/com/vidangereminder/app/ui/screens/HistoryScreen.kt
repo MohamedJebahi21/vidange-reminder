@@ -67,7 +67,7 @@ internal fun HistoryScreen(
         item {
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(copy.history, color = palette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                if (state.vehicles.isNotEmpty()) {
+                if (state.vehicles.isNotEmpty() && filtered.isNotEmpty()) {
                     Button(
                         onClick = onAdd,
                         colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn),
