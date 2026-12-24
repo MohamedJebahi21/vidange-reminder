@@ -2,6 +2,8 @@
 
 Read `AGENTS.md` for mandatory project rules, `docs/APPLICATION-AUDIT.md` for the original findings and [the enhancement checklist](ENHANCEMENT-CHECKLIST.md) for current implementation status and verification limits.
 
+For launch decisions, read the [production readiness audit](PRODUCTION-READINESS-AUDIT.md) and verify its findings against the current revision and deployment.
+
 ## Product and ownership
 
 Vidange Reminder is a native vehicle maintenance app. Android lives in `android/` and uses Kotlin, Compose and Material 3. iOS lives in `ios/` and uses Swift and SwiftUI. Keep the two implementations behaviorally aligned. The static GitHub Pages site in `docs/` is a separate project website and is never embedded in the mobile apps.
@@ -24,7 +26,7 @@ Android source paths in the table are relative to `android/app/src/main/java/com
 
 The dashboard service queue orders non-electric vehicles by maintenance status, remaining days, remaining mileage and ID. Statistics group recorded service costs by vehicle. Both calculations live in the platform maintenance calculators and have regression tests.
 
-The native palettes use slate surfaces, teal actions and blue highlights. Keep semantic light and dark tokens aligned across platforms. Review `docs/site.css` for the public site palette when changing brand colors.
+The native palettes use graphite surfaces, blue actions and labeled green, amber and red status colors. Keep semantic light and dark tokens aligned across platforms. Review `docs/site.css` for the public site palette when changing brand colors.
 
 1. Identify the user flow and its equivalent on the other platform. Check the audit for known differences.
 2. Keep date math and reminder decisions deterministic. Use explicit dates and time zones in tests. Cover month ends, leap years, due days, multiple vehicles and disabled reminders.
@@ -60,6 +62,8 @@ The package tests cover the listed package sources only. The workspace build als
 ## Cloud and local state
 
 Cloud sync is optional. Local data is the primary offline experience. Configuration examples are in `android/supabase.properties.example` and `ios/Config/Supabase.xcconfig.example`. The SQL migration is in `supabase/migrations/` and the schema mirror is `supabase/schema.sql`. A checked-in migration does not prove it has been deployed. Use a disposable test project for end-to-end account, migration, conflict and reconnect tests. Document the tested environment and result without including account credentials.
+
+The account deletion function is in `supabase/functions/delete-account/`. Follow the [operations runbook](OPERATIONS.md) for deployment and recovery. Shared calendar cases live in `ios/Tests/Fixtures/` and are consumed by both test suites. Android managed state uses a device-bound AES-GCM key and iOS uses protected files excluded from backup. Exports remain user-controlled.
 
 ## Website and releases
 

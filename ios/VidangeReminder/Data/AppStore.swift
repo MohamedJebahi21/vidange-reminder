@@ -31,9 +31,25 @@ final class AppStore: ObservableObject {
     init() {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: dir.path)
+        var protectedDirectory = dir
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        try? protectedDirectory.setResourceValues(resourceValues)
         self.fileURL = dir.appendingPathComponent("vidange_state_v1.json")
         self.backupURL = dir.appendingPathComponent("vidange_state_v1.json.bak")
-        let loaded = Self.load(from: fileURL, backup: backupURL)
+        var loaded = Self.load(from: fileURL, backup: backupURL)
+        if let owner = loaded.state.ownerId, (try? KeychainSessionStorage().load()) == nil {
+            do {
+                let profile = dir.appendingPathComponent("profile_" + owner.filter { $0.isLetter || $0.isNumber || $0 == "-" } + ".json")
+                try JSONEncoder().encode(loaded.state).write(to: profile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                let guest = dir.appendingPathComponent("profile_guest.json")
+                let guestState = FileManager.default.fileExists(atPath: guest.path)
+                    ? try JSONDecoder().decode(AppState.self, from: Data(contentsOf: guest)) : AppState()
+                try JSONEncoder().encode(guestState).write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                loaded = (guestState, false)
+            } catch { loaded = (AppState(), true) }
+        }
         self.state = loaded.state
         self.storageUnavailable = loaded.unavailable
         self.error = nil
@@ -46,7 +62,7 @@ final class AppStore: ObservableObject {
         let files = FileManager.default
         let decoder = JSONDecoder()
         func decode(_ data: Data) -> AppState? {
-            guard let state = try? decoder.decode(AppState.self, from: data), state.schemaVersion <= 3 else { return nil }
+            guard let state = try? decoder.decode(AppState.self, from: data), state.schemaVersion <= 3, validBackup(state) else { return nil }
             return state
         }
         if let data = try? Data(contentsOf: url), let decoded = decode(data) {
@@ -112,7 +128,7 @@ final class AppStore: ObservableObject {
         }.value
     }
 
-    func applyCloud(_ value: AppState, expected: AppState? = nil) async throws {
+    func applyCloud(_ value: AppState, expected: AppState? = nil, rememberCloud: Bool = false) async throws {
         await commits.acquire()
         defer { commits.release() }
         if let expected, expected != state { throw CloudError.invalid("Local data changed during sync. Please retry.") }
@@ -125,6 +141,7 @@ final class AppStore: ObservableObject {
               ["TND", "EUR", "USD"].contains(value.currency)
         else { throw CloudError.invalid("Invalid cloud data was rejected. Device data is unchanged.") }
         try await persist(value)
+        if rememberCloud { try await cloud?.rememberApplied(value) }
         state = value
         NotificationManager.reconcile(state: value)
     }
@@ -137,7 +154,7 @@ final class AppStore: ObservableObject {
         await commits.acquire()
         defer { commits.release() }
         guard storageUnavailable, let restored = try? JSONDecoder().decode(AppState.self, from: data),
-              restored.schemaVersion <= 3, validBackup(restored) else { return false }
+              restored.schemaVersion <= 3, Self.validBackup(restored) else { return false }
         do {
             let file = fileURL, backup = backupURL
             var snapshot = restored
@@ -171,18 +188,18 @@ final class AppStore: ObservableObject {
         await commits.acquire()
         defer { commits.release() }
         guard let imported = try? JSONDecoder().decode(AppState.self, from: data),
-              imported.schemaVersion <= 3, validBackup(imported) else { return false }
+              imported.schemaVersion <= 3, Self.validBackup(imported) else { return false }
         var merged = state
         var vehicleIds = Set(merged.vehicles.map(\.id))
         var recordIds = Set(merged.records.map(\.id))
         merged.vehicles += imported.vehicles.filter { vehicleIds.insert($0.id).inserted }
         merged.records += imported.records.filter { recordIds.insert($0.id).inserted }
         merged.onboardingDone = merged.onboardingDone || !merged.vehicles.isEmpty
-        guard validBackup(merged) else { return false }
+        guard Self.validBackup(merged) else { return false }
         return await updateLocked { $0 = merged }
     }
 
-    private func validBackup(_ value: AppState) -> Bool {
+    private static func validBackup(_ value: AppState) -> Bool {
         let calendar = MaintenanceCalculator.calendar
         let today = calendar.startOfDay(for: Date())
         let vehiclesById = Dictionary(value.vehicles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

@@ -14,13 +14,16 @@ import java.util.concurrent.TimeUnit
 /** One journal/session/state instance shared by the UI and durable background work. */
 class CloudRuntime private constructor(context: Context) {
     val repository = AppRepository(context)
-    val state = MutableStateFlow(repository.loadState())
     val sessions = KeystoreSessionStore(context)
+    val state = MutableStateFlow(repository.loadState().let { loaded ->
+        if (!repository.storageUnavailable && repository.activeOwner != null && sessions.load() == null) repository.switchProfile(null) else loaded
+    })
     val transport: SupabaseTransport = UrlConnectionSupabaseTransport(SupabaseConfig.url, SupabaseConfig.anonKey)
     val auth = SupabaseAuth(SupabaseConfig.isConfigured, transport, sessions)
-    val journal = SyncJournal(context.filesDir)
+    val journal = SyncJournal(context.filesDir, repository.codec)
     val engine = CloudSyncEngine(SupabaseDataApi(transport), journal)
     val mutex = Mutex()
+    val localMutex = Mutex()
     companion object {
         @Volatile private var instance: CloudRuntime? = null
         fun get(context: Context): CloudRuntime = instance ?: synchronized(this) {
@@ -34,6 +37,13 @@ class CloudRuntime private constructor(context: Context) {
             WorkManager.getInstance(context).enqueueUniqueWork("vidange-cloud-sync", ExistingWorkPolicy.KEEP, work)
         }
     }
+
+    init {
+        Thread({
+            runCatching { repository.migrateLegacyFiles() }
+                .onFailure { android.util.Log.w("VidangeStorage", "Legacy file encryption could not finish") }
+        }, "vidange-storage-migration").start()
+    }
 }
 
 class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -43,13 +53,21 @@ class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             try {
                 val session = runtime.auth.validSession() ?: return@withLock Result.success()
                 if (!runtime.journal.isInitialized(session.userId) || runtime.repository.activeOwner != session.userId) return@withLock Result.success()
-                runtime.journal.recoverUnqueuedChanges(session.userId, runtime.state.value)
-                val result = runtime.engine.synchronize(session.userId, session.accessToken, runtime.state.value)
-                Validation.state(result.state)
-                runtime.repository.saveState(result.state)
-                runtime.state.value = result.state
-                runtime.journal.rememberLocalSnapshot(session.userId, result.state)
-                ReminderScheduler.requestReconcile(applicationContext, runtime.repository)
+                val snapshot = runtime.localMutex.withLock {
+                    runtime.state.value.also { runtime.journal.recoverUnqueuedChanges(session.userId, it) }
+                }
+                val result = runtime.engine.synchronize(session.userId, session.accessToken, snapshot)
+                val applied = runtime.localMutex.withLock {
+                    if (runtime.state.value != snapshot) false else {
+                        Validation.state(result.state)
+                        runtime.repository.saveState(result.state)
+                        runtime.state.value = result.state
+                        runtime.journal.rememberLocalSnapshot(session.userId, result.state, syncCompleted = true)
+                        ReminderScheduler.requestReconcile(applicationContext, runtime.repository)
+                        true
+                    }
+                }
+                if (!applied) return@withLock Result.retry()
                 if (runtime.journal.pending(session.userId).isNotEmpty() && result.conflictCount == 0) Result.retry() else Result.success()
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {

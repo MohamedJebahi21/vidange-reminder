@@ -11,9 +11,10 @@ data class SyncMutation(val entity: String, val id: String, val deleted: Boolean
 data class SyncConflict(val entity: String, val id: String, val local: JSONObject, val remote: JSONObject, val remoteRevision: Long)
 
 /** Durable per-account journal. Guest data is never uploaded until import is explicitly chosen. */
-class SyncJournal(directory: File) {
+class SyncJournal(directory: File, private val codec: LocalFileCodec = PlainFileCodec) {
     private val file = File(directory, "supabase_sync_v1.json")
     private val lock = Any()
+    private var batchDepth = 0
     var recoveryError: String? = null; private set
     private var root = readRoot()
 
@@ -30,8 +31,8 @@ class SyncJournal(directory: File) {
     fun knownRevision(userId: String, entity: String, id: String): Long? = synchronized(lock) {
         scope(userId).optJSONObject("known")?.optLong(key(entity, id))?.takeIf { it > 0 }
     }
-    fun recordStateChanges(userId: String, before: AppState, after: AppState) = synchronized(lock) {
-        if (!scope(userId).optBoolean("initialized", false)) return@synchronized
+    fun recordStateChanges(userId: String, before: AppState, after: AppState) = batch {
+        if (!scope(userId).optBoolean("initialized", false)) return@batch
         val oldRows = buildLocalRows(before, userId).associateBy { key(it.first, it.second) }
         val newRows = buildLocalRows(after, userId).associateBy { key(it.first, it.second) }
         (oldRows.keys + newRows.keys).forEach { k ->
@@ -49,8 +50,8 @@ class SyncJournal(directory: File) {
         }
         rememberLocalSnapshot(userId, after)
     }
-    fun recoverUnqueuedChanges(userId: String, state: AppState) = synchronized(lock) {
-        val saved = scope(userId).optJSONArray("lastLocalRows") ?: return@synchronized
+    fun recoverUnqueuedChanges(userId: String, state: AppState) = batch {
+        val saved = scope(userId).optJSONArray("lastLocalRows") ?: return@batch
         val old = (0 until saved.length()).map { saved.getJSONObject(it) }.associateBy { it.getString("key") }
         val current = buildLocalRows(state, userId).associateBy { key(it.first, it.second) }
         (old.keys + current.keys).forEach { k ->
@@ -66,7 +67,9 @@ class SyncJournal(directory: File) {
         }
         rememberLocalSnapshot(userId, state)
     }
-    fun rememberLocalSnapshot(userId: String, state: AppState) = synchronized(lock) {
+    fun lastSyncMillis(userId: String): Long? = synchronized(lock) { scope(userId).optLong("lastSyncMillis").takeIf { it > 0 } }
+    fun rememberLocalSnapshot(userId: String, state: AppState, syncCompleted: Boolean = false) = synchronized(lock) {
+        if (syncCompleted) scope(userId).put("lastSyncMillis", System.currentTimeMillis())
         scope(userId).put("lastLocalRows", JSONArray().apply {
             buildLocalRows(state, userId).forEach { (entity, id, data) -> put(JSONObject().put("key", key(entity, id)).put("entity", entity).put("id", id).put("row", data.first)) }
         })
@@ -98,6 +101,16 @@ class SyncJournal(directory: File) {
         (scope(userId).optJSONObject("known") ?: JSONObject().also { scope(userId).put("known", it) }).put(key(entity, id), revision)
         persist()
     }
+
+    /** Persist a complete revision update once, even for large cloud snapshots. */
+    fun rememberAll(userId: String, revisions: Map<String, Long>) = synchronized(lock) {
+        val known = scope(userId).optJSONObject("known") ?: JSONObject().also { scope(userId).put("known", it) }
+        var changed = false
+        revisions.forEach { (key, revision) ->
+            if (known.optLong(key, -1) != revision) { known.put(key, revision); changed = true }
+        }
+        if (changed) persist()
+    }
     fun addConflict(userId: String, conflict: SyncConflict) = synchronized(lock) {
         val s = scope(userId)
         (s.optJSONObject("conflicts") ?: JSONObject().also { s.put("conflicts", it) })
@@ -122,7 +135,7 @@ class SyncJournal(directory: File) {
     }
 
     /** Starts the explicit guest-to-account merge. Same-ID differences become conflicts. */
-    fun importLocal(userId: String, local: AppState, remoteRows: Map<String, Map<String, JSONObject>>) = synchronized(lock) {
+    fun importLocal(userId: String, local: AppState, remoteRows: Map<String, Map<String, JSONObject>>) = batch {
         val s = scope(userId)
         s.put("initialized", true)
         val known = s.optJSONObject("known") ?: JSONObject().also { s.put("known", it) }
@@ -142,6 +155,15 @@ class SyncJournal(directory: File) {
     fun resetToRemote(userId: String) = synchronized(lock) {
         scope(userId).put("initialized", true).put("pending", JSONObject()).put("conflicts", JSONObject())
         persist()
+    }
+
+    fun removeAccount(userId: String) = batch {
+        root.optJSONObject("scopes")?.remove(userId)
+        // The previous backup also contains the removed account.
+        persist()
+    }.also {
+        val backup = File(file.path + ".bak")
+        if (backup.exists()) check(backup.delete()) { "Could not remove the cloud queue backup" }
     }
     fun acceptVehicleDeletion(userId: String, vehicleId: String) = synchronized(lock) {
         val s = scope(userId)
@@ -166,13 +188,35 @@ class SyncJournal(directory: File) {
         return scopes.optJSONObject(userId) ?: JSONObject().also { scopes.put(userId, it) }
     }
     private fun persist() {
+        if (batchDepth > 0) return
         check(recoveryError == null) { recoveryError ?: "Unreadable cloud queue" }
-        AtomicStore(file).write(root.toString())
+        AtomicStore(file, codec).write(root.toString())
+    }
+
+    private fun <T> batch(action: () -> T): T = synchronized(lock) {
+        val previous = root.toString()
+        batchDepth++
+        try {
+            val result = action()
+            batchDepth--
+            try { if (batchDepth == 0 && root.toString() != previous) persist() } catch (error: Exception) {
+                root = JSONObject(previous)
+                throw error
+            }
+            result
+        } catch (error: Exception) {
+            if (batchDepth > 0) batchDepth--
+            root = JSONObject(previous)
+            throw error
+        }
     }
     private fun readRoot(): JSONObject {
         if (!file.exists() && !File(file.path + ".bak").exists()) return JSONObject().put("version", 1).put("scopes", JSONObject())
-        return runCatching { JSONObject(file.readText()) }.getOrElse {
-            runCatching { JSONObject(File(file.path + ".bak").readText()) }.getOrElse {
+        return runCatching {
+            val raw = file.readText()
+            JSONObject(codec.decode(raw)).also { if (!codec.isEncoded(raw)) AtomicStore(file, codec).write(it.toString()) }
+        }.getOrElse {
+            runCatching { JSONObject(codec.decode(File(file.path + ".bak").readText())) }.getOrElse {
                 recoveryError = "Cloud queue and backup are unreadable. Local use continues; preserve these files for recovery."
                 JSONObject().put("version", 1).put("scopes", JSONObject())
             }

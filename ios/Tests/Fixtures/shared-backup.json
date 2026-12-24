@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 3,
+  "vehicles": [
+    {"id":"v1","name":"Car","brand":"A","model":"B","year":"2025","fuel":"PETROL","initialMileage":0,"currentMileage":1000,"registration":"","kmInterval":10000,"monthInterval":6,"oilType":"","createdAt":"2025-01-01"}
+  ],
+  "records": [
+    {"id":"r1","vehicleId":"v1","date":"2025-02-01","mileage":500,"oilBrand":"","oilType":"Synthetic","viscosity":"5W-30","filterReplaced":true,"cost":1.234,"garage":"","notes":""}
+  ],
+  "selectedVehicleId":"v1",
+  "reminders":{"kmFirst":1000,"kmSecond":500,"daysBefore":30,"localEnabled":true,"mileagePrompts":false},
+  "theme":"SYSTEM",
+  "language":"EN",
+  "currency":"TND",
+  "onboardingDone":true,
+  "disabledReminderVehicleIds":[]
+}

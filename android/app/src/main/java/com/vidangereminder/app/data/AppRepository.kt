@@ -12,8 +12,33 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-class AppRepository(private val directory: File) {
-    constructor(context: Context) : this(context.filesDir)
+class AppRepository(private val directory: File, val codec: LocalFileCodec = PlainFileCodec) {
+    constructor(context: Context) : this(context.filesDir, AesFileCodec())
+    private fun read(file: File) = codec.decode(file.readText())
+    private fun store(file: File) = AtomicStore(file, codec)
+
+    /** Upgrade legacy plaintext app-managed files without replacing their backups. */
+    fun migrateLegacyFiles() = synchronized(lock) {
+        if (codec === PlainFileCodec) return@synchronized
+        directory.listFiles().orEmpty().filter {
+            it.isFile && !it.name.endsWith(".tmp") && !it.name.endsWith(".encrypting") && (it.name.startsWith("profile_") ||
+                it.name.startsWith("vidange_local_before_cloud_") || it.name.startsWith("recovery_preserved_") ||
+                it.name == "vidange_state_v1.json" || it.name == "vidange_state_v1.json.bak")
+        }.forEach { file ->
+            val raw = file.readText()
+            if (!codec.isEncoded(raw)) {
+                val temp = File(file.path + ".encrypting")
+                java.io.FileOutputStream(temp).use { output ->
+                    output.write(codec.encode(raw).toByteArray(Charsets.UTF_8)); output.fd.sync()
+                }
+                try {
+                    java.nio.file.Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    java.nio.file.Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }
+            }
+        }
+    }
     companion object { val lock = Any() }
     var recoveredFromBackup = false; private set
     var storageUnavailable = false; private set
@@ -25,15 +50,19 @@ class AppRepository(private val directory: File) {
         return synchronized(lock) {
             if (!stateFile.exists() && !File(stateFile.path + ".bak").exists()) return@synchronized AppState()
             try {
-                val text = stateFile.readText()
+                val raw = stateFile.readText()
+                val text = codec.decode(raw)
                 activeOwner = JSONObject(text).optString("_owner").takeIf { it.isNotBlank() }
-                decode(text)
+                val state = decode(text)
+                if (!codec.isEncoded(raw)) store(stateFile).write(text)
+                state
             } catch (error: Exception) {
                 val backup = File(stateFile.path + ".bak")
                 if (!backup.exists()) { storageUnavailable = true; return@synchronized AppState() }
                 try {
-                    val restored = decode(backup.readText())
-                    activeOwner = JSONObject(backup.readText()).optString("_owner").takeIf { it.isNotBlank() }
+                    val backupText = read(backup)
+                    val restored = decode(backupText)
+                    activeOwner = JSONObject(backupText).optString("_owner").takeIf { it.isNotBlank() }
                     val damaged = File(stateFile.path + ".damaged-" + System.currentTimeMillis())
                     if (stateFile.exists()) stateFile.copyTo(damaged)
                     backup.copyTo(stateFile, overwrite = true)
@@ -181,7 +210,7 @@ class AppRepository(private val directory: File) {
     fun saveState(state: AppState) = synchronized(lock) {
         check(!storageUnavailable) { "Local data could not be read. Existing files have been preserved." }
         com.vidangereminder.app.domain.Validation.state(state)
-        AtomicStore(stateFile).write(JSONObject(encode(state)).put("_owner", activeOwner ?: "").toString())
+        store(stateFile).write(JSONObject(encode(state)).put("_owner", activeOwner ?: "").toString())
     }
 
     private fun profileFile(owner: String?) = File(directory, "profile_" + (owner ?: "guest").replace(Regex("[^a-zA-Z0-9-]"), "") + ".json")
@@ -189,9 +218,9 @@ class AppRepository(private val directory: File) {
     fun switchProfile(owner: String?, replacement: AppState? = null): AppState = synchronized(lock) {
         val previousOwner = activeOwner
         val previous = loadState()
-        AtomicStore(profileFile(previousOwner)).write(encode(previous))
-        val next = replacement ?: runCatching { decode(profileFile(owner).readText()) }.getOrElse {
-            runCatching { decode(File(profileFile(owner).path + ".bak").readText()) }.getOrDefault(AppState())
+        store(profileFile(previousOwner)).write(encode(previous))
+        val next = replacement ?: runCatching { decode(read(profileFile(owner))) }.getOrElse {
+            runCatching { decode(read(File(profileFile(owner).path + ".bak"))) }.getOrDefault(AppState())
         }
         activeOwner = owner
         try { saveState(next) } catch (e: Exception) { activeOwner = previousOwner; throw e }
@@ -200,7 +229,7 @@ class AppRepository(private val directory: File) {
 
     fun recoveryFile(backup: Boolean): String = synchronized(lock) {
         val file = if (backup) File(stateFile.path + ".bak") else stateFile
-        runCatching { file.readText() }.getOrDefault("")
+        runCatching { read(file) }.getOrElse { runCatching { file.readText() }.getOrDefault("") }
     }
 
     fun recoverFromBackup(text: String): AppState = synchronized(lock) {
@@ -227,29 +256,41 @@ class AppRepository(private val directory: File) {
 
     fun archiveBeforeCloudMigration(state: AppState) = synchronized(lock) {
         val archive = File(directory, "vidange_local_before_cloud_${System.currentTimeMillis()}.json")
-        AtomicStore(archive).write(encode(state))
+        store(archive).write(JSONObject(encode(state)).put("_owner", activeOwner ?: "").toString())
+    }
+
+    /** Remove only this account's app-managed copies after server deletion. */
+    fun purgeAccountFiles(owner: String) = synchronized(lock) {
+        require(activeOwner != owner) { "Switch away from the account before removing its files" }
+        val profile = profileFile(owner)
+        val files = mutableListOf(profile, File(profile.path + ".bak"), File(profile.path + ".tmp"), File(stateFile.path + ".bak"))
+        directory.listFiles().orEmpty().filter { it.name.startsWith("vidange_local_before_cloud_") }.forEach { file ->
+            val archivedOwner = runCatching { JSONObject(read(file)).optString("_owner") }.getOrNull()
+            if (archivedOwner == owner) files += file
+        }
+        files.filter { it.exists() }.forEach { check(it.delete()) { "Could not remove a local account copy" } }
     }
 
     fun deliveredKeys(): Set<String> = synchronized(lock) {
         val file = File(directory, "delivered_reminders_v2.json")
-        val text = if(file.exists()) file.readText() else return@synchronized emptySet()
+        val text = if(file.exists()) read(file) else return@synchronized emptySet()
         val arr = try { JSONArray(text) } catch (e: Exception) {
             val backup = File(file.path + ".bak")
             if (!backup.exists()) throw e
-            JSONArray(backup.readText())
+            JSONArray(read(backup))
         }
         (0 until arr.length()).map { arr.getString(it) }.toSet()
     }
 
     fun markDelivered(key: String) = synchronized(lock) {
         val keys = deliveredKeys() + key
-        AtomicStore(File(directory, "delivered_reminders_v2.json")).write(JSONArray(keys.toList()).toString())
+        store(File(directory, "delivered_reminders_v2.json")).write(JSONArray(keys.toList()).toString())
     }
 
     fun loadScheduledIds(): Set<Int> {
         return try {
             if (!ledgerFile.exists()) return emptySet()
-            val arr = JSONArray(ledgerFile.readText())
+            val arr = JSONArray(read(ledgerFile))
             buildSet {
                 for (i in 0 until arr.length()) add(arr.getInt(i))
             }
@@ -261,6 +302,6 @@ class AppRepository(private val directory: File) {
     fun saveScheduledIds(ids: Set<Int>) {
         val arr = JSONArray()
         ids.forEach { arr.put(it) }
-        synchronized(lock) { AtomicStore(ledgerFile).write(arr.toString()) }
+        synchronized(lock) { store(ledgerFile).write(arr.toString()) }
     }
 }

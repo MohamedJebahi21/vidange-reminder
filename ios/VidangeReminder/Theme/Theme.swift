@@ -14,17 +14,16 @@ extension Color {
         })
     }
 
-    static let vrDarkBg = Color(uiColor: rgb(0x101C20))
-    static let vrDarkPanel = Color(uiColor: rgb(0x192A30))
-    static let vrLightBg = Color(uiColor: rgb(0xF2F5F2))
-    static let vrAccent = adaptive(dark: 0x73D8BC, light: 0x006B58)
-    static let vrAccentDark = Color(uiColor: rgb(0x006B58))
-    static let vrOnAccent = adaptive(dark: 0x102A24, light: 0xFFFFFF)
-    static let vrHighlight = adaptive(dark: 0x91B9E8, light: 0x315EA8)
+    static let vrBackground = adaptive(dark: 0x111318, light: 0xF5F6F9)
+    static let vrPanel = adaptive(dark: 0x1C2028, light: 0xFFFFFF)
+    static let vrAccent = adaptive(dark: 0x8AB8FF, light: 0x005BC4)
+    static let vrSuccess = adaptive(dark: 0x75D9AD, light: 0x08734D)
+    static let vrOnAccent = adaptive(dark: 0x102340, light: 0xFFFFFF)
+    static let vrHighlight = adaptive(dark: 0xB8A9FF, light: 0x6550B8)
     static let vrWarning = adaptive(dark: 0xFFC178, light: 0x925000)
     static let vrDanger = adaptive(dark: 0xFF929C, light: 0xB4233C)
-    static let vrMuted = adaptive(dark: 0xAEC1C4, light: 0x4D6566)
-    static let vrHeroStart = adaptive(dark: 0x22363C, light: 0xE4EFEB)
-    static let vrHeroEnd = adaptive(dark: 0x192A30, light: 0xFFFFFF)
-    static let vrBorder = adaptive(dark: 0x344B53, light: 0xCADAD5)
+    static let vrMuted = adaptive(dark: 0xB1BACB, light: 0x526075)
+    static let vrHeroStart = adaptive(dark: 0x252A34, light: 0xEDF1F8)
+    static let vrHeroEnd = vrPanel
+    static let vrBorder = adaptive(dark: 0x363D49, light: 0xD5DBE5)
 }

@@ -9,6 +9,6 @@ let package = Package(
     targets: [
         .target(name: "VidangeCloudCore", path: "VidangeReminder", exclude: ["Assets.xcassets", "Views", "Theme", "Notifications", "Info.plist", "VidangeReminderApp.swift", "Data/AppStore.swift", "Data/CloudAccountStore.swift", "Data/BackgroundSync.swift"],
             sources: ["Models/Models.swift", "Domain/MaintenanceCalculator.swift", "Data/CloudModels.swift", "Data/CloudSyncEngine.swift", "Data/SupabaseClient.swift", "Data/SupabaseConfig.swift"]),
-        .testTarget(name: "VidangeCloudCoreTests", dependencies: ["VidangeCloudCore"], path: "Tests")
+        .testTarget(name: "VidangeCloudCoreTests", dependencies: ["VidangeCloudCore"], path: "Tests", resources: [.copy("Fixtures")])
     ]
 )

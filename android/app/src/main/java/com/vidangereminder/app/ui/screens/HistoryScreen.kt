@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.vidangereminder.app.domain.MaintenanceCalculator
 import com.vidangereminder.app.model.AppState
 import com.vidangereminder.app.model.MaintenanceRecord
+import com.vidangereminder.app.model.AppLanguage
 import com.vidangereminder.app.ui.i18n.AppCopy
 import com.vidangereminder.app.ui.theme.LocalVidangePalette
 
@@ -55,10 +57,17 @@ internal fun HistoryScreen(
     val palette = LocalVidangePalette.current
     var pendingDelete by remember { mutableStateOf<String?>(null) }
     var filterVehicleId by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    val vehicleNames = state.vehicles.associate { it.id to it.name }
     val canAdd = state.vehicles.any { it.fuel != com.vidangereminder.app.model.FuelType.ELECTRIC &&
         (filterVehicleId == null || it.id == filterVehicleId) }
     val filtered = state.records
         .filter { filterVehicleId == null || it.vehicleId == filterVehicleId }
+        .filter { record ->
+            val needle = query.trim()
+            needle.isEmpty() || listOf(vehicleNames[record.vehicleId].orEmpty(), record.date, record.mileage.toString(),
+                record.oilBrand, record.oilType, record.viscosity, record.garage, record.notes).any { it.contains(needle, ignoreCase = true) }
+        }
         .sortedByDescending { it.date }
 
     LazyColumn(
@@ -66,6 +75,13 @@ internal fun HistoryScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text(when (state.language) { AppLanguage.FR -> "Rechercher dans l’historique"; AppLanguage.EN -> "Search history"; AppLanguage.AR -> "البحث في السجل" }) },
+                trailingIcon = { if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("×") } },
+            )
+        }
         item {
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(copy.history, color = palette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -97,9 +113,9 @@ internal fun HistoryScreen(
             item {
                 Surface(color = palette.panel, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, palette.border)) {
                     Column(modifier = Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(copy.noHistory, color = palette.textPrimary, fontWeight = FontWeight.Bold)
-                        Text(copy.noHistoryBody, color = palette.textMuted, fontSize = 13.sp)
-                        if (canAdd) {
+                        Text(if (query.isBlank()) copy.noHistory else when (state.language) { AppLanguage.FR -> "Aucun résultat"; AppLanguage.EN -> "No results"; AppLanguage.AR -> "لا توجد نتائج" }, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                        if (query.isBlank()) Text(copy.noHistoryBody, color = palette.textMuted, fontSize = 13.sp)
+                        if (canAdd && query.isBlank()) {
                             Button(onClick = { onAdd(filterVehicleId) }, colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn)) {
                                 Text(copy.addChange)
                             }

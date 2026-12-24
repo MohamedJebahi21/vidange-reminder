@@ -51,6 +51,8 @@ data class CloudAccountUiState(
     val conflicts: List<SyncConflict> = emptyList(),
     val lastSyncMessage: String? = null,
     val recovery: Boolean = false,
+    val pendingCount: Int = 0,
+    val lastSyncMillis: Long? = null,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -61,6 +63,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val syncJournal = runtime.journal
     private val syncEngine = runtime.engine
     private val cloudMutex = runtime.mutex
+    private val localMutex = runtime.localMutex
     @Volatile private var syncJob: Job? = null
     @Volatile private var syncAgain = false
     @Volatile private var retryJob: Job? = null
@@ -86,7 +89,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearReminderRoute() { _reminderRoute.value = null }
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
-    private val _cloud = MutableStateFlow(CloudAccountUiState(SupabaseConfig.isConfigured, sessionStore.load()?.email))
+    private val _cloud = MutableStateFlow(sessionStore.load().let { session ->
+        CloudAccountUiState(SupabaseConfig.isConfigured, session?.email,
+            pendingCount = session?.let { syncJournal.pending(it.userId).size } ?: 0,
+            lastSyncMillis = session?.let { syncJournal.lastSyncMillis(it.userId) })
+    })
     val cloud = _cloud.asStateFlow()
 
     init {
@@ -97,25 +104,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Serialize local commits with cloud/profile operations and keep disk work off the UI thread. */
     fun submitLocal(action: () -> Boolean, completed: (Boolean) -> Unit = {}): Job = viewModelScope.launch {
-        val saved = cloudMutex.withLock { withContext(Dispatchers.IO) { action() } }
+        val saved = localMutex.withLock { withContext(Dispatchers.IO) { action() } }
         completed(saved)
         if (saved) syncNow()
     }
 
     suspend fun importBackupAsync(text: String): Boolean {
-        val saved = cloudMutex.withLock { withContext(Dispatchers.IO) { importBackup(text) } }
+        val saved = localMutex.withLock { withContext(Dispatchers.IO) { importBackup(text) } }
         if (saved) syncNow()
         return saved
     }
 
     suspend fun saveRemindersAsync(settings: ReminderSettings): Boolean {
-        val saved = cloudMutex.withLock { withContext(Dispatchers.IO) { updateReminders(settings) } }
+        val saved = localMutex.withLock { withContext(Dispatchers.IO) { updateReminders(settings) } }
         if (saved) syncNow()
         return saved
     }
 
     suspend fun recoverBackupAsync(text: String): Boolean =
-        cloudMutex.withLock { withContext(Dispatchers.IO) { recoverBackup(text) } }
+        localMutex.withLock { withContext(Dispatchers.IO) { recoverBackup(text) } }
 
     private fun updateState(transform: (AppState) -> AppState): Boolean {
         return try {
@@ -126,6 +133,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.activeOwner?.let { userId ->
                 runCatching { syncJournal.recordStateChanges(userId, previous, next) }
                     .onFailure { _cloud.value = _cloud.value.copy(error = "Local data saved; sync queue could not be updated: ${it.message}") }
+                _cloud.value = _cloud.value.copy(pendingCount = syncJournal.pending(userId).size)
             }
             if (sessionStore.load() != null) com.vidangereminder.app.data.CloudRuntime.schedule(getApplication())
             _state.value = next
@@ -278,17 +286,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         setCloudBusy()
         runCatching { supabaseAuth.signOut() }
             .onSuccess {
-                _state.value = repository.switchProfile(null)
+                localMutex.withLock { _state.value = repository.switchProfile(null) }
                 _cloud.value = CloudAccountUiState(SupabaseConfig.isConfigured, message = "Signed out. Guest data is available; account data remains cached separately.")
                 reconcileReminders()
             }
             .onFailure { showCloudError(it) }
     }
 
+    fun deleteAccount() = cloudAction {
+        setCloudBusy()
+        val owner = supabaseAuth.deleteAccount()
+        val cleaned = runCatching {
+            localMutex.withLock {
+                if (repository.activeOwner == owner) _state.value = repository.switchProfile(null)
+                syncJournal.removeAccount(owner)
+                repository.purgeAccountFiles(owner)
+            }
+        }.isSuccess
+        _cloud.value = CloudAccountUiState(SupabaseConfig.isConfigured, message = if (cleaned) "Account deleted" else
+            "Account deleted online. Local cleanup failed; clear app storage to remove remaining copies.")
+        reconcileReminders()
+    }
+
     private suspend fun prepareSignedInAccount() {
         val current = sessionStore.load()
         if (current != null && repository.activeOwner != current.userId) {
-            _state.value = repository.switchProfile(if (syncJournal.isInitialized(current.userId)) current.userId else null)
+            localMutex.withLock {
+                _state.value = repository.switchProfile(if (syncJournal.isInitialized(current.userId)) current.userId else null)
+            }
         }
         _cloud.value = _cloud.value.copy(configured = SupabaseConfig.isConfigured, email = current?.email, recovery = current?.recovery == true, busy = true, error = null, message = null)
         try {
@@ -298,8 +323,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val conflicts = syncJournal.conflicts(session.userId)
                 _cloud.value = _cloud.value.copy(busy = false, preview = preview, migrationRequired = true, conflicts = conflicts, conflictCount = conflicts.size)
             } else {
-                syncJournal.recoverUnqueuedChanges(session.userId, _state.value)
-                applySync(syncEngine.synchronize(session.userId, session.accessToken, _state.value), "Cloud sync complete")
+                val snapshot = localMutex.withLock {
+                    _state.value.also { syncJournal.recoverUnqueuedChanges(session.userId, it) }
+                }
+                val result = syncEngine.synchronize(session.userId, session.accessToken, snapshot)
+                applySyncIfUnchanged(result, snapshot, "Cloud sync complete")
             }
         } catch (e: Exception) { showCloudError(e) }
     }
@@ -308,25 +336,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val userId = sessionStore.load()?.userId ?: return@cloudAction
         val preview = _cloud.value.preview ?: return@cloudAction
         setCloudBusy()
-        runCatching {
+        localMutex.withLock {
             repository.archiveBeforeCloudMigration(_state.value)
             val result = syncEngine.acceptCloud(userId, preview)
             _state.value = repository.switchProfile(userId, result.state)
-            result
+            applySync(result, "Cloud data loaded")
         }
-            .onSuccess { applySync(it, "Cloud data loaded") }.onFailure { showCloudError(it) }
     }
 
     fun mergeLocalData() = cloudAction {
         val session = try { supabaseAuth.validSession() } catch (e: Exception) { showCloudError(e); return@cloudAction } ?: return@cloudAction
         val preview = _cloud.value.preview ?: return@cloudAction
         setCloudBusy()
-        runCatching {
+        val snapshot = localMutex.withLock {
             repository.archiveBeforeCloudMigration(_state.value)
             _state.value = repository.switchProfile(session.userId, _state.value)
-            syncEngine.mergeLocal(session.userId, session.accessToken, _state.value, preview)
+            _state.value
         }
-            .onSuccess { applySync(it, "Local and cloud data merged") }.onFailure { showCloudError(it) }
+        val result = syncEngine.mergeLocal(session.userId, session.accessToken, snapshot, preview)
+        applySyncIfUnchanged(result, snapshot, "Local and cloud data merged")
     }
 
     fun syncNow() {
@@ -342,10 +370,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val session = supabaseAuth.validSession() ?: break
                         if (!syncJournal.isInitialized(session.userId)) { prepareSignedInAccount(); break }
                         if (repository.activeOwner != session.userId) break
-                        syncJournal.recoverUnqueuedChanges(session.userId, _state.value)
+                        val snapshot = localMutex.withLock {
+                            _state.value.also { syncJournal.recoverUnqueuedChanges(session.userId, it) }
+                        }
                         setCloudBusy()
-                        applySync(syncEngine.synchronize(session.userId, session.accessToken, _state.value), "Last sync just now")
-                    } catch (e: Exception) { showCloudError(e); break }
+                        val result = syncEngine.synchronize(session.userId, session.accessToken, snapshot)
+                        localMutex.withLock {
+                            if (_state.value == snapshot) applySync(result, "Last sync just now")
+                            else {
+                                syncAgain = true
+                                _cloud.value = _cloud.value.copy(busy = false)
+                            }
+                        }
+                    } catch (e: Exception) { localMutex.withLock { showCloudError(e) }; break }
                 } while (syncAgain)
             }
         }
@@ -354,11 +391,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun resolveConflict(conflict: SyncConflict, useLocal: Boolean) = cloudAction {
         val session = runCatching { supabaseAuth.validSession() }.getOrElse { showCloudError(it); null } ?: return@cloudAction
         _cloud.value = _cloud.value.copy(busy = true, error = null)
+        val snapshot = localMutex.withLock { _state.value }
         runCatching {
             val latest = syncJournal.conflicts(session.userId).firstOrNull { it.entity == conflict.entity && it.id == conflict.id } ?: conflict
-            if (useLocal) syncEngine.chooseLocal(session.userId, session.accessToken, latest, _state.value)
-            else syncEngine.chooseRemote(session.userId, session.accessToken, latest, _state.value)
-        }.onSuccess { applySync(it, "Conflict choice saved") }.onFailure { showCloudError(it) }
+            if (useLocal) syncEngine.chooseLocal(session.userId, session.accessToken, latest, snapshot)
+            else syncEngine.chooseRemote(session.userId, session.accessToken, latest, snapshot)
+        }.onSuccess { applySyncIfUnchanged(it, snapshot, "Conflict choice saved") }.onFailure { showCloudError(it) }
     }
 
     fun refreshCloudOnResume() { syncNow() }
@@ -379,7 +417,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         withContext(Dispatchers.IO) {
             Validation.state(result.state)
             repository.saveState(result.state)
-            repository.activeOwner?.let { syncJournal.rememberLocalSnapshot(it, result.state) }
+            repository.activeOwner?.let { syncJournal.rememberLocalSnapshot(it, result.state, syncCompleted = true) }
             _state.value = result.state
         }
         retryAttempt = 0
@@ -388,17 +426,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val session = sessionStore.load()
         _cloud.value = _cloud.value.copy(busy = false, email = session?.email, migrationRequired = false, preview = null,
             conflicts = session?.let { syncJournal.conflicts(it.userId) }.orEmpty(), conflictCount = result.conflictCount,
+            pendingCount = session?.let { syncJournal.pending(it.userId).size } ?: 0,
+            lastSyncMillis = session?.let { syncJournal.lastSyncMillis(it.userId) },
             lastSyncMessage = if (result.conflictCount > 0) "${message} · ${result.conflictCount} conflict(s) need review" else message, error = null)
+    }
+
+    private suspend fun applySyncIfUnchanged(result: SyncResult, snapshot: AppState, message: String) {
+        val applied = localMutex.withLock {
+            if (_state.value != snapshot) false else { applySync(result, message); true }
+        }
+        if (!applied) {
+            _cloud.value = _cloud.value.copy(busy = false)
+            syncNow()
+        }
     }
 
     private fun cloudAction(action: suspend () -> Unit): Job = viewModelScope.launch(Dispatchers.IO) {
         cloudMutex.withLock {
-            try { action() } catch (e: Exception) { showCloudError(e) }
+            try { action() } catch (e: Exception) { localMutex.withLock { showCloudError(e) } }
         }
     }
 
     private fun setCloudBusy() { _cloud.value = _cloud.value.copy(busy = true, error = null, message = null) }
     private fun showCloudError(error: Throwable) {
+        if (sessionStore.load() == null && repository.activeOwner != null) {
+            runCatching { _state.value = repository.switchProfile(null) }
+            reconcileReminders()
+        }
         _cloud.value = _cloud.value.copy(busy = false, email = sessionStore.load()?.email, error = error.message ?: "Could not reach the cloud service")
         if (sessionStore.load() != null && retryAttempt < 8 && (error is java.io.IOException || error is SupabaseException && error.status >= 500)) {
             val waitMillis = (5000L shl retryAttempt++).coerceAtMost(300_000L)

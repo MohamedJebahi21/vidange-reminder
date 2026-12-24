@@ -1,12 +1,13 @@
 import Foundation
 
-struct CloudScope: Codable {
+struct CloudScope: Codable, Equatable {
     var initialized = false
     var known: [String: Int] = [:]
     var pending: [String: CloudMutation] = [:]
     var conflicts: [String: CloudConflict] = [:]
     var resolved: [CloudConflict] = []
     var baseline: [String: CloudMutation]?
+    var lastSync: TimeInterval?
 }
 
 final class CloudJournal: @unchecked Sendable {
@@ -26,10 +27,21 @@ final class CloudJournal: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         return scopes[id] ?? CloudScope()
     }
+    func removeAccount(_ id: String) throws {
+        lock.lock(); defer { lock.unlock() }
+        let previous = scopes
+        scopes.removeValue(forKey: id)
+        do {
+            try save()
+            let backup = file.appendingPathExtension("bak")
+            if FileManager.default.fileExists(atPath: backup.path) { try FileManager.default.removeItem(at: backup) }
+        } catch { scopes = previous; throw error }
+    }
     func update(_ id: String, _ edit: (inout CloudScope) -> Void) throws {
         lock.lock(); defer { lock.unlock() }
         var next = scope(id)
         edit(&next)
+        guard next != scope(id) else { return }
         let previous = scopes
         scopes[id] = next
         do { try save() } catch { scopes = previous; throw error }
@@ -63,7 +75,12 @@ final class CloudJournal: @unchecked Sendable {
                 scope.pending[key] = mutation
                 if var conflict = scope.conflicts[key] { conflict.local = mutation.row; scope.conflicts[key] = conflict }
             }
-            scope.baseline = to
+            let baseline = scope.baseline ?? [:]
+            let unchanged = baseline.count == to.count && to.allSatisfy { key, value in
+                guard let old = baseline[key] else { return false }
+                return CloudMapping.same(value.entity, old.row, value.row)
+            }
+            if !unchanged { scope.baseline = to }
         }
     }
     func acknowledge(_ user: String, mutation: CloudMutation, revision: Int) throws {
@@ -94,9 +111,11 @@ final class CloudDataAPI {
         var result: [String: CloudMutation] = [:]
         for entity in ["vehicles", "maintenance_records", "app_settings"] {
             let identity = entity == "app_settings" ? "user_id" : "id"
-            var offset = 0
+            var cursor: String?
             while true {
-                let data = try await transport.request("GET", "/rest/v1/\(entity)?select=*&order=\(identity).asc&limit=500&offset=\(offset)", token: session.accessToken, body: nil, prefer: nil)
+                let encoded = cursor?.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+                let after = encoded.map { "&\(identity)=gt.\($0)" } ?? ""
+                let data = try await transport.request("GET", "/rest/v1/\(entity)?select=*&order=\(identity).asc&limit=500\(after)", token: session.accessToken, body: nil, prefer: nil)
                 let rows = try JSONDecoder().decode([CloudRow].self, from: data)
                 for row in rows {
                     guard row.text("user_id").lowercased() == session.userId.lowercased(), row.integer("revision") > 0 else {
@@ -106,7 +125,8 @@ final class CloudDataAPI {
                     result[mutation.key] = mutation
                 }
                 if rows.count < 500 { break }
-                offset += rows.count
+                guard let next = rows.last?.text(identity), !next.isEmpty, next != cursor else { throw CloudError.invalid("Cloud pagination did not advance") }
+                cursor = next
             }
         }
         return result

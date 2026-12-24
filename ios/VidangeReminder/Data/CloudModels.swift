@@ -50,7 +50,7 @@ struct CloudAuthProof: Codable {
     var createdAt: TimeInterval
 }
 
-struct CloudMutation: Codable, Identifiable {
+struct CloudMutation: Codable, Identifiable, Equatable {
     var entity: String
     var id: String
     var row: CloudRow
@@ -60,7 +60,7 @@ struct CloudMutation: Codable, Identifiable {
     var key: String { entity + ":" + id }
 }
 
-struct CloudConflict: Codable, Identifiable {
+struct CloudConflict: Codable, Identifiable, Equatable {
     var entity: String
     var recordId: String
     var local: CloudRow

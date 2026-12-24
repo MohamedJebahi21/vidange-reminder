@@ -22,7 +22,7 @@ struct VidangeReminderApp: App {
                     if phase == .active { store.cloud.syncNow() }
                     if phase == .background { CloudBackgroundSync.schedule() }
                 }
-                .preferredColorScheme(store.state.theme == .dark ? .dark : .light)
+                .preferredColorScheme(store.state.theme == .system ? nil : (store.state.theme == .dark ? .dark : .light))
                 .environment(\.layoutDirection, store.state.language == .ar ? .rightToLeft : .leftToRight)
                 .environment(\.locale, Locale(identifier: store.state.language.localeIdentifier))
         }

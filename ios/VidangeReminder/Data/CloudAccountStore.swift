@@ -12,6 +12,10 @@ final class CloudAccountStore: ObservableObject {
     @Published private(set) var preview: [String: CloudMutation]?
     @Published private(set) var conflicts: [CloudConflict] = []
     var configured: Bool { SupabaseConfig.isConfigured }
+    var syncHealth: CloudScope? {
+        guard let owner = client?.session?.userId else { return nil }
+        return engine?.journal.scope(owner)
+    }
     unowned let store: AppStore
     private let directory: URL
     private let client: SupabaseClient?
@@ -56,6 +60,16 @@ final class CloudAccountStore: ObservableObject {
         catch { self.error = "Saved locally. Cloud queue needs attention: \(error.localizedDescription)" }
     }
 
+    func rememberApplied(_ state: AppState) async throws {
+        guard let owner = state.ownerId, let journal = engine?.journal, journal.scope(owner).initialized else { return }
+        try await Task.detached(priority: .utility) {
+            try journal.update(owner) {
+                $0.baseline = CloudMapping.rows(state, userId: owner)
+                $0.lastSync = Date().timeIntervalSince1970
+            }
+        }.value
+    }
+
     func signIn(email: String, password: String) { perform {
         guard let client = self.client else { throw CloudError.invalid("Supabase is not configured") }
         try await client.signIn(email: email, password: password)
@@ -88,6 +102,33 @@ final class CloudAccountStore: ObservableObject {
         try await self.switchProfile(nil)
         self.email = nil; self.recovery = false; self.preview = nil; self.conflicts = []
         self.message = "Signed out. Guest data is available; account data remains cached separately."
+    } }
+
+    func deleteAccount() { perform {
+        guard let client = self.client, let engine = self.engine else { throw CloudError.invalid("Cloud sync is unavailable") }
+        let owner = try await client.deleteAccount()
+        self.email = nil; self.recovery = false; self.preview = nil; self.conflicts = []
+        let directory = self.directory, journal = engine.journal
+        do {
+            if self.store.state.ownerId == owner { try await self.switchProfile(nil) }
+            try await Task.detached(priority: .utility) {
+            try journal.removeAccount(owner)
+            let files = FileManager.default
+            let profile = directory.appendingPathComponent("profile_" + owner.filter { $0.isLetter || $0.isNumber || $0 == "-" } + ".json")
+            let backup = directory.appendingPathComponent("vidange_state_v1.json.bak")
+            for url in [profile, profile.appendingPathExtension("bak"), backup] where files.fileExists(atPath: url.path) {
+                try files.removeItem(at: url)
+            }
+            for url in try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) where url.lastPathComponent.hasPrefix("before_cloud_") {
+                if let data = try? Data(contentsOf: url), let state = try? JSONDecoder().decode(AppState.self, from: data), state.ownerId == owner {
+                    try files.removeItem(at: url)
+                }
+            }
+            }.value
+            self.message = "Account deleted"
+        } catch {
+            self.message = "Account deleted online. Local cleanup failed; clear app storage to remove remaining copies."
+        }
     } }
 
     private func prepareAccount() async throws {
@@ -165,7 +206,11 @@ final class CloudAccountStore: ObservableObject {
             defer { busy = false }
             try await prepareAccount()
             return true
-        } catch { self.error = error.localizedDescription; return false }
+        } catch {
+            self.error = error.localizedDescription
+            if client?.session == nil, store.state.ownerId != nil { try? await switchProfile(nil) }
+            return false
+        }
     }
     private func synchronize(_ session: CloudSession) async throws {
         guard let engine, store.state.ownerId == session.userId else { return }
@@ -175,11 +220,7 @@ final class CloudAccountStore: ObservableObject {
         var state = try await engine.sync(session, local: local)
         guard store.state == local else { resyncRequested = true; return }
         state.ownerId = session.userId
-        try await store.applyCloud(state, expected: local)
-        let committed = state
-        try await Task.detached(priority: .utility) {
-            try journal.update(session.userId) { $0.baseline = CloudMapping.rows(committed, userId: session.userId) }
-        }.value
+        try await store.applyCloud(state, expected: local, rememberCloud: true)
         conflicts = Array(engine.journal.scope(session.userId).conflicts.values).sorted { $0.id < $1.id }
         message = conflicts.isEmpty ? "Last sync just now" : "\(conflicts.count) conflict(s) need your choice"
         email = client?.session?.email
@@ -215,7 +256,10 @@ final class CloudAccountStore: ObservableObject {
             do { try await action(); retryAttempt = 0; retryTask?.cancel() }
             catch {
                 self.error = error.localizedDescription
-                if client?.session == nil { email = nil }
+                if client?.session == nil {
+                    email = nil
+                    if store.state.ownerId != nil { try? await switchProfile(nil) }
+                }
                 scheduleRetry()
             }
             busy = false

@@ -1,6 +1,6 @@
 # Release guide
 
-Current preview [1.1.0](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.1.0-preview.1) includes an Android debug APK. See [release notes](RELEASE-NOTES-1.1.0.md). The iOS source is version 1.1.0 and has no public installable distribution.
+Current public preview [1.1.0](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.1.0-preview.1) includes an Android debug APK. See [release notes](RELEASE-NOTES-1.1.0.md). The unreleased source is 1.2.0. iOS has no public installable distribution.
 
 ## Verification
 
@@ -9,6 +9,7 @@ Current preview [1.1.0](https://github.com/MohamedJebahi21/vidange-reminder/rele
 3. Review the native checks workflow in `.github/workflows/native-checks.yml`. It builds Android and iOS on GitHub runners.
 4. Run `npm ci && npm test` from `supabase/tests/` for the local migration harness.
 5. Exercise onboarding, multi-vehicle edits, backup import, notification taps, permissions, offline changes, language switching and large text on devices.
+6. Follow the [launch tracker](LAUNCH-IMPLEMENTATION-PLAN.md) and [operations runbook](OPERATIONS.md) for cloud deployment, privacy, signing, Play internal testing and rollout.
 
 ## Android distribution
 

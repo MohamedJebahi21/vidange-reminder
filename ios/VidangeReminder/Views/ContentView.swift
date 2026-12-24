@@ -39,7 +39,8 @@ struct ContentView: View {
                     onAddVehicle: { editingVehicle = nil; showAddVehicle = true },
                     onAddRecord: { editingRecord = nil; showAddRecord = true },
                     onUpdateMileage: { showMileage = true },
-                    onSelectVehicle: { id in Task { await store.update { $0.selectedVehicleId = id } } }
+                    onSelectVehicle: { id in Task { await store.update { $0.selectedVehicleId = id } } },
+                    onViewVehicles: { tab = 1 }
                 )
                 .tabItem { Label(label("Accueil", "Home", "الرئيسية"), systemImage: "house.fill") }
                 .tag(0)
@@ -56,7 +57,7 @@ struct ContentView: View {
                     .tabItem { Label(label("Réglages", "Settings", "الإعدادات"), systemImage: "gearshape.fill") }
                     .tag(3)
             }
-            .tint(store.state.theme == .dark ? .vrAccent : .vrAccentDark)
+            .tint(.vrAccent)
             .sheet(isPresented: $showAccount) { NavigationStack { CloudAccountView() } }
             .onChange(of: cloud.recovery) { value in if value { showAccount = true } }
             .sheet(isPresented: $showAddVehicle) {

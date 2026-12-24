@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state by viewModel.state.collectAsState()
-            val isDark = state.theme == ThemeMode.DARK
+            val isDark = state.theme == ThemeMode.DARK || (state.theme == ThemeMode.SYSTEM && androidx.compose.foundation.isSystemInDarkTheme())
 
             LaunchedEffect(isDark) {
                 enableEdgeToEdge(

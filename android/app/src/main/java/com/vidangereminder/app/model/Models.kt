@@ -11,7 +11,7 @@ enum class FuelType(val label: String) {
     LPG("LPG"),
 }
 
-enum class ThemeMode { DARK, LIGHT }
+enum class ThemeMode { DARK, LIGHT, SYSTEM }
 
 enum class AppLanguage(val code: String, val displayName: String) {
     FR("fr", "Français"),
@@ -86,7 +86,7 @@ data class AppState(
     val records: List<MaintenanceRecord> = emptyList(),
     val selectedVehicleId: String? = null,
     val reminders: ReminderSettings = ReminderSettings(),
-    val theme: ThemeMode = ThemeMode.DARK,
+    val theme: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.FR,
     val currency: String = "TND",
     val onboardingDone: Boolean = false,

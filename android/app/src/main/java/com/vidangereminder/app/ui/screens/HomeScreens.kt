@@ -70,7 +70,6 @@ import com.vidangereminder.app.model.Vehicle
 import com.vidangereminder.app.ui.i18n.AppCopy
 import com.vidangereminder.app.ui.theme.LocalVidangePalette
 import kotlin.math.max
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.platform.LocalDensity
@@ -168,7 +167,7 @@ internal fun StatusBadge(status: MaintenanceStatus, copy: AppCopy) {
     val (bg, fg, label) = when (status) {
         MaintenanceStatus.OVERDUE -> Triple(palette.dangerSoft, palette.danger, copy.overdue)
         MaintenanceStatus.APPROACHING -> Triple(palette.warningSoft, palette.warning, copy.near)
-        MaintenanceStatus.UP_TO_DATE -> Triple(palette.accentSoft, palette.accent, copy.good)
+        MaintenanceStatus.UP_TO_DATE -> Triple(palette.successSoft, palette.success, copy.good)
     }
     Box(
         modifier = Modifier
@@ -190,8 +189,10 @@ internal fun DashboardScreen(
     onUpdateMileage: () -> Unit,
     onViewHistory: () -> Unit,
     onSelectVehicle: (String) -> Unit,
+    onViewVehicles: () -> Unit,
 ) {
     val palette = LocalVidangePalette.current
+    val shareContext = androidx.compose.ui.platform.LocalContext.current
     if (vehicle == null) {
         Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -231,7 +232,7 @@ internal fun DashboardScreen(
     val progressColor = when (summary.status) {
         MaintenanceStatus.OVERDUE -> palette.danger
         MaintenanceStatus.APPROACHING -> palette.warning
-        MaintenanceStatus.UP_TO_DATE -> palette.accent
+        MaintenanceStatus.UP_TO_DATE -> palette.success
     }
 
     LazyColumn(
@@ -306,7 +307,7 @@ internal fun DashboardScreen(
                 shape = RoundedCornerShape(24.dp),
                 border = BorderStroke(1.dp, palette.border),
             ) {
-                Column(modifier = Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(palette.panelElevated, palette.panel))).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().background(palette.panelElevated).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         StatusBadge(summary.status, copy)
                         Column(horizontalAlignment = Alignment.End) {
@@ -389,7 +390,7 @@ internal fun DashboardScreen(
                             AppLanguage.EN -> "Service priorities"
                             AppLanguage.AR -> "أولويات الصيانة"
                         }, color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        queue.forEach { forecast ->
+                        queue.take(3).forEach { forecast ->
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onSelectVehicle(forecast.vehicle.id) }.padding(vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -398,6 +399,9 @@ internal fun DashboardScreen(
                                 }
                                 StatusBadge(forecast.summary.status, copy)
                             }
+                        }
+                        if (queue.size > 3) TextButton(onClick = onViewVehicles) {
+                            Text(when (state.language) { AppLanguage.FR -> "Voir tous les véhicules"; AppLanguage.EN -> "View all vehicles"; AppLanguage.AR -> "عرض جميع السيارات" }, color = palette.accent)
                         }
                     }
                 }
@@ -439,6 +443,19 @@ internal fun DashboardScreen(
                         }
                     }
                 }
+            }
+        }
+
+        item {
+            TextButton(onClick = {
+                val report = com.vidangereminder.app.domain.ServiceReport.text(vehicle, state)
+                val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, report)
+                }
+                runCatching { shareContext.startActivity(android.content.Intent.createChooser(intent, null)) }
+            }) {
+                Text(when (state.language) { AppLanguage.FR -> "Partager le bilan d’entretien"; AppLanguage.EN -> "Share service summary"; AppLanguage.AR -> "مشاركة ملخص الصيانة" }, color = palette.accent)
             }
         }
     }

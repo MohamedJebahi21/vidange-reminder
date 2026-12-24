@@ -2,6 +2,16 @@ import XCTest
 @testable import VidangeCloudCore
 
 final class CalendarAndReminderTests: XCTestCase {
+    func testServiceReportOmitsPrivateFields() throws {
+        let vehicle = Vehicle(id: "v", name: "Car", brand: "Brand", model: "Model", year: "2024", registration: "PRIVATE-PLATE")
+        let record = MaintenanceRecord(id: "r", vehicleId: "v", date: try CloudMapping.parseDay("2025-04-01"), mileage: 1000,
+            oilType: "5W-30", cost: 1.234, notes: "PRIVATE-NOTE")
+        var state = AppState()
+        state.vehicles = [vehicle]; state.records = [record]; state.language = .en
+        let report = MaintenanceCalculator.serviceReport(vehicle: vehicle, state: state)
+        XCTAssertTrue(report.contains("5W-30") && report.contains("Next oil change"))
+        XCTAssertFalse(report.contains("PRIVATE-PLATE") || report.contains("PRIVATE-NOTE"))
+    }
     func testServiceQueueOrdersByUrgency() {
         let now = MaintenanceCalculator.calendar.date(from: DateComponents(year: 2026, month: 2, day: 1))!
         let created = MaintenanceCalculator.calendar.date(from: DateComponents(year: 2026, month: 1, day: 1))!

@@ -181,7 +181,7 @@ class SupabaseAuth(private val configured: Boolean, private val transport: Supab
         val response = JSONObject(transport.request("POST", "/auth/v1/token?grant_type=pkce", body = body.toString()))
         val session = (parseSession(response) ?: throw IllegalArgumentException("Email verification returned no session")).copy(recovery = proof.recovery)
         store.save(session)
-        store.clearProof()
+        runCatching { store.clearProof() }
         return session
     }
 
@@ -196,6 +196,14 @@ class SupabaseAuth(private val configured: Boolean, private val transport: Supab
         val session = store.load()
         store.clear()
         if (session != null) runCatching { transport.request("POST", "/auth/v1/logout", session.accessToken) }
+    }
+
+    suspend fun deleteAccount(): String {
+        val session = validSession() ?: throw IllegalStateException("Sign in again to delete your account")
+        transport.request("POST", "/functions/v1/delete-account", session.accessToken)
+        store.clear()
+        runCatching { store.clearProof() }
+        return session.userId
     }
 
     suspend fun validSession(): AuthSession? = refreshMutex.withLock {

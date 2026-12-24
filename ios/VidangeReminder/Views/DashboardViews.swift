@@ -43,7 +43,7 @@ struct OnboardingView: View {
         .frame(minHeight: geometry.size.height, alignment: .leading)
         }
         }
-        .background((store.state.theme == .dark ? Color.vrDarkBg : Color.vrLightBg).ignoresSafeArea())
+        .background(Color.vrBackground.ignoresSafeArea())
     }
 }
 
@@ -55,6 +55,7 @@ struct DashboardView: View {
     let onAddRecord: () -> Void
     let onUpdateMileage: () -> Void
     let onSelectVehicle: (String) -> Void
+    let onViewVehicles: () -> Void
 
     var body: some View {
         NavigationStack {
@@ -122,7 +123,7 @@ struct DashboardView: View {
                             }
                         }
                         .padding(20)
-                        .background(LinearGradient(colors: [.vrHeroStart, .vrHeroEnd], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .background(Color.vrHeroStart)
                         .clipShape(RoundedRectangle(cornerRadius: 22))
                         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.vrBorder, lineWidth: 1))
 
@@ -134,7 +135,7 @@ struct DashboardView: View {
                                 Label(store.state.language.text("Kilométrage", "Mileage", "المسافة"), systemImage: "speedometer")
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 14)
-                                    .background(store.state.theme == .dark ? Color.vrDarkPanel : Color.white)
+                                    .background(Color.vrPanel)
                                     .cornerRadius(16)
                             }
                             if vehicle.fuel != .electric {
@@ -148,6 +149,10 @@ struct DashboardView: View {
                             }
                             }
                         }
+                        ShareLink(item: MaintenanceCalculator.serviceReport(vehicle: vehicle, state: store.state)) {
+                            Label(store.state.language.text("Partager le bilan d’entretien", "Share service summary", "مشاركة ملخص الصيانة"), systemImage: "square.and.arrow.up")
+                                .frame(minHeight: 44)
+                        }
                     } else {
                         Button(action: onAddVehicle) {
                             Label(store.state.language.text("Ajouter un véhicule", "Add vehicle", "إضافة سيارة"), systemImage: "plus.circle.fill")
@@ -159,7 +164,7 @@ struct DashboardView: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text(store.state.language.text("Priorités d’entretien", "Service priorities", "أولويات الصيانة"))
                                     .font(.headline)
-                                ForEach(queue) { forecast in
+                                ForEach(Array(queue.prefix(3))) { forecast in
                                     Button { onSelectVehicle(forecast.vehicle.id) } label: {
                                         HStack {
                                             VStack(alignment: .leading) {
@@ -175,6 +180,10 @@ struct DashboardView: View {
                                         .contentShape(Rectangle())
                                     }
                                 }
+                                if queue.count > 3 {
+                                    Button(store.state.language.text("Voir tous les véhicules", "View all vehicles", "عرض جميع السيارات"), action: onViewVehicles)
+                                        .frame(minHeight: 44, alignment: .leading)
+                                }
                             }
                             .padding(18)
                             .background(Color.vrHeroEnd)
@@ -185,7 +194,7 @@ struct DashboardView: View {
                 .padding(16)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background((store.state.theme == .dark ? Color.vrDarkBg : Color.vrLightBg).ignoresSafeArea())
+            .background(Color.vrBackground.ignoresSafeArea())
             .navigationTitle(vehicle?.name ?? "Vidange Reminder")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -208,7 +217,7 @@ struct DashboardView: View {
         switch status {
         case .overdue: return .vrDanger
         case .approaching: return .vrWarning
-        case .upToDate: return .vrAccent
+        case .upToDate: return .vrSuccess
         }
     }
 }
@@ -273,10 +282,32 @@ struct HistoryView: View {
     let onAdd: () -> Void
     let onEdit: (MaintenanceRecord) -> Void
     @State private var pendingDelete: MaintenanceRecord?
+    @State private var query = ""
+    @State private var vehicleFilter: String?
+
+    private var filtered: [MaintenanceRecord] {
+        let names = Dictionary(store.state.vehicles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return store.state.records.filter { record in
+            (vehicleFilter == nil || record.vehicleId == vehicleFilter) &&
+            (needle.isEmpty || [names[record.vehicleId] ?? "", record.oilBrand, record.oilType, record.viscosity,
+                record.garage, record.notes, String(record.mileage), CalendarDay.string(from: record.date)]
+                .contains { $0.localizedCaseInsensitiveContains(needle) })
+        }.sorted { $0.date > $1.date }
+    }
 
     var body: some View {
         NavigationStack {
             List {
+                if !store.state.vehicles.isEmpty {
+                    Picker(store.state.language.text("Véhicule", "Vehicle", "السيارة"), selection: $vehicleFilter) {
+                        Text(store.state.language.text("Tous", "All", "الكل")).tag(String?.none)
+                        ForEach(store.state.vehicles) { vehicle in Text(vehicle.name).tag(Optional(vehicle.id)) }
+                    }
+                }
+                if filtered.isEmpty && (!query.isEmpty || vehicleFilter != nil) {
+                    Text(store.state.language.text("Aucun résultat", "No results", "لا توجد نتائج")).foregroundColor(.vrMuted)
+                }
                 if store.state.records.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(store.state.language.text("Aucune vidange enregistrée", "No services recorded", "لا توجد خدمات مسجلة")).font(.headline)
@@ -288,7 +319,7 @@ struct HistoryView: View {
                         }
                     }
                 }
-                ForEach(store.state.records.sorted(by: { $0.date > $1.date })) { record in
+                ForEach(filtered) { record in
                     Button { onEdit(record) } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(record.date.formatted(date: .abbreviated, time: .omitted)).font(.headline)
@@ -305,10 +336,11 @@ struct HistoryView: View {
                     .buttonStyle(.plain)
                 }
                 .onDelete { indices in
-                    let sorted = store.state.records.sorted(by: { $0.date > $1.date })
+                    let sorted = filtered
                     pendingDelete = indices.first.map { sorted[$0] }
                 }
             }
+            .searchable(text: $query, prompt: store.state.language.text("Rechercher", "Search history", "البحث في السجل"))
             .navigationTitle(store.state.language == .en ? "History" : (store.state.language == .ar ? "السجل" : "Historique"))
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) {
                 if store.state.vehicles.contains(where: { $0.fuel != .electric }) {
