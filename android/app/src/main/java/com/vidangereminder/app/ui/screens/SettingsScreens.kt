@@ -43,6 +43,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,7 +82,7 @@ internal fun SettingsScreen(
     onLanguage: (AppLanguage) -> Unit,
     onCurrency: (String) -> Unit,
     onExport: () -> String,
-    onImport: (String) -> Boolean,
+    onImport: suspend (String) -> Boolean,
     onPreview: (String) -> com.vidangereminder.app.domain.BackupMerger.Preview?,
     onOpenReminders: () -> Unit,
     onOpenStats: () -> Unit,
@@ -284,8 +286,9 @@ internal fun RemindersScreen(
     state: AppState,
     copy: AppCopy,
     onBack: () -> Unit,
-    onSave: (com.vidangereminder.app.model.ReminderSettings) -> Boolean,
+    onSave: suspend (com.vidangereminder.app.model.ReminderSettings) -> Boolean,
 ) {
+    val scope = rememberCoroutineScope()
     val palette = LocalVidangePalette.current
     val context = LocalContext.current
     var enabled by remember(state.reminders) { mutableStateOf(state.reminders.localEnabled) }
@@ -296,7 +299,7 @@ internal fun RemindersScreen(
     var inputError by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        onSave(state.reminders.copy(localEnabled = granted))
+        scope.launch { onSave(state.reminders.copy(localEnabled = granted)) }
     }
 
     val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -399,6 +402,7 @@ internal fun RemindersScreen(
                             inputError = true
                             return@Button
                         }
+                        scope.launch {
                         if (onSave(
                             state.reminders.copy(
                                 localEnabled = enabled,
@@ -408,6 +412,7 @@ internal fun RemindersScreen(
                                 daysBefore = days,
                             )
                         )) onBack()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn),

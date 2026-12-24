@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -18,6 +19,9 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
@@ -101,7 +105,7 @@ fun VidangeApp(viewModel: MainViewModel) {
                 color = palette.textPrimary,
             )
             BackupControls(language = state.language, onExport = { viewModel.recoveryFile(false) },
-                onImport = viewModel::recoverBackup, recovery = true, onExportPrevious = { viewModel.recoveryFile(true) })
+                onImport = viewModel::recoverBackupAsync, recovery = true, onExportPrevious = { viewModel.recoveryFile(true) })
         }
         return
     }
@@ -113,6 +117,8 @@ fun VidangeApp(viewModel: MainViewModel) {
     var activeSheet by remember { mutableStateOf<SheetMode?>(null) }
     var editingVehicle by remember { mutableStateOf<Vehicle?>(null) }
     var editingRecord by remember { mutableStateOf<MaintenanceRecord?>(null) }
+    var newRecordVehicleId by remember { mutableStateOf<String?>(null) }
+    var savingSheet by remember { mutableStateOf(false) }
     val reminderRoute by viewModel.reminderRoute.collectAsState()
     LaunchedEffect(reminderRoute) {
         if (reminderRoute != null) {
@@ -126,8 +132,10 @@ fun VidangeApp(viewModel: MainViewModel) {
 
     BackHandler(enabled = activeSheet != null || currentView != AppView.HOME) {
         if (activeSheet != null) {
-            activeSheet = null
-            viewModel.clearError()
+            if (!savingSheet) {
+                activeSheet = null
+                viewModel.clearError()
+            }
         } else {
             currentView = AppView.HOME
         }
@@ -200,19 +208,22 @@ fun VidangeApp(viewModel: MainViewModel) {
                             },
                             onAddRecord = {
                                 editingRecord = null
+                                newRecordVehicleId = selectedVehicle?.id
                                 activeSheet = SheetMode.RECORD
                             },
                             onUpdateMileage = { activeSheet = SheetMode.MILEAGE },
                             onViewHistory = { currentView = AppView.HISTORY },
-                            onSelectVehicle = { viewModel.selectVehicle(it) },
+                            onSelectVehicle = { id -> viewModel.submitLocal({ viewModel.selectVehicle(id) }) },
                         )
                         AppView.VEHICLES -> VehiclesScreen(
                             state = state,
                             selectedId = selectedVehicle?.id,
                             copy = copy,
                             onSelect = {
-                                viewModel.selectVehicle(it)
-                                currentView = AppView.HOME
+                                val id = it
+                                viewModel.submitLocal({ viewModel.selectVehicle(id) }) { saved ->
+                                    if (saved) currentView = AppView.HOME
+                                }
                             },
                             onAdd = {
                                 editingVehicle = null
@@ -222,8 +233,8 @@ fun VidangeApp(viewModel: MainViewModel) {
                                 editingVehicle = it
                                 activeSheet = SheetMode.VEHICLE
                             },
-                            onDelete = { viewModel.deleteVehicle(it) },
-                            onReminders = viewModel::setVehicleReminders,
+                            onDelete = { id -> viewModel.submitLocal({ viewModel.deleteVehicle(id) }) },
+                            onReminders = { id, enabled -> viewModel.submitLocal({ viewModel.setVehicleReminders(id, enabled) }) },
                         )
                         AppView.HISTORY -> HistoryScreen(
                             state = state,
@@ -232,7 +243,7 @@ fun VidangeApp(viewModel: MainViewModel) {
                                 val target = vehicleId ?: selectedVehicle?.takeIf { it.fuel != com.vidangereminder.app.model.FuelType.ELECTRIC }?.id
                                     ?: state.vehicles.firstOrNull { it.fuel != com.vidangereminder.app.model.FuelType.ELECTRIC }?.id
                                 if (target == null) return@HistoryScreen
-                                viewModel.selectVehicle(target)
+                                newRecordVehicleId = target
                                 editingRecord = null
                                 activeSheet = SheetMode.RECORD
                             },
@@ -240,16 +251,16 @@ fun VidangeApp(viewModel: MainViewModel) {
                                 editingRecord = it
                                 activeSheet = SheetMode.RECORD
                             },
-                            onDelete = { viewModel.deleteRecord(it) },
+                            onDelete = { id -> viewModel.submitLocal({ viewModel.deleteRecord(id) }) },
                         )
                         AppView.SETTINGS -> SettingsScreen(
                             state = state,
                             copy = copy,
-                            onTheme = { viewModel.setTheme(it) },
-                            onLanguage = { viewModel.setLanguage(it) },
-                            onCurrency = { viewModel.setCurrency(it) },
+                            onTheme = { value -> viewModel.submitLocal({ viewModel.setTheme(value) }) },
+                            onLanguage = { value -> viewModel.submitLocal({ viewModel.setLanguage(value) }) },
+                            onCurrency = { value -> viewModel.submitLocal({ viewModel.setCurrency(value) }) },
                             onExport = viewModel::exportBackup,
-                            onImport = viewModel::importBackup,
+                            onImport = viewModel::importBackupAsync,
                             onPreview = viewModel::previewBackup,
                             onOpenReminders = { currentView = AppView.REMINDERS },
                             onOpenStats = { currentView = AppView.STATISTICS },
@@ -259,7 +270,10 @@ fun VidangeApp(viewModel: MainViewModel) {
                             state = state,
                             copy = copy,
                             onBack = { currentView = AppView.SETTINGS },
-                            onSave = { viewModel.updateReminders(it) },
+                            onSave = { value ->
+                                // Settings saves use the same serialized persistence path as forms.
+                                viewModel.saveRemindersAsync(value)
+                            },
                         )
                         AppView.STATISTICS -> StatisticsScreen(
                             state = state,
@@ -290,11 +304,12 @@ fun VidangeApp(viewModel: MainViewModel) {
         if (activeSheet != null) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ModalBottomSheet(
-                onDismissRequest = { activeSheet = null },
+                onDismissRequest = { if (!savingSheet) activeSheet = null },
                 sheetState = sheetState,
                 containerColor = palette.panel,
                 contentColor = palette.textPrimary,
             ) {
+                if (savingSheet) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
                 if (error != null) {
                     Text(
                         text = when (state.language) {
@@ -345,22 +360,37 @@ fun VidangeApp(viewModel: MainViewModel) {
                         language = state.language,
                         copy = copy,
                         error = error,
-                        onCancel = { activeSheet = null },
+                        onCancel = { if (!savingSheet) activeSheet = null },
                         onSave = {
-                            if (viewModel.upsertVehicle(it)) activeSheet = null
+                            val vehicle = it
+                            if (!savingSheet) {
+                                savingSheet = true
+                                viewModel.submitLocal({ viewModel.upsertVehicle(vehicle) }) {
+                                    savingSheet = false
+                                    if (it) activeSheet = null
+                                }
+                            }
                         },
                     )
                     SheetMode.RECORD -> {
-                        val recordVehicle = editingRecord?.let { record -> state.vehicles.find { it.id == record.vehicleId } } ?: selectedVehicle
+                        val recordVehicle = editingRecord?.let { record -> state.vehicles.find { it.id == record.vehicleId } }
+                            ?: state.vehicles.find { it.id == newRecordVehicleId } ?: selectedVehicle
                         if (recordVehicle != null) RecordFormSheet(
                             vehicle = recordVehicle,
                             initial = editingRecord,
                             language = state.language,
                             copy = copy,
                             error = error,
-                            onCancel = { activeSheet = null },
+                            onCancel = { if (!savingSheet) activeSheet = null },
                             onSave = {
-                                if (viewModel.upsertRecord(it)) activeSheet = null
+                                val record = it
+                                if (!savingSheet) {
+                                    savingSheet = true
+                                    viewModel.submitLocal({ viewModel.upsertRecord(record) }) {
+                                        savingSheet = false
+                                        if (it) activeSheet = null
+                                    }
+                                }
                             },
                         )
                     }
@@ -368,15 +398,34 @@ fun VidangeApp(viewModel: MainViewModel) {
                         MileageFormSheet(
                             vehicle = selectedVehicle,
                             copy = copy,
-                            onCancel = { activeSheet = null },
+                            onCancel = { if (!savingSheet) activeSheet = null },
                             onSave = { mileage, correction ->
-                                if (viewModel.updateMileage(selectedVehicle.id, mileage, correction)) activeSheet = null
+                                val vehicleId = selectedVehicle.id
+                                if (!savingSheet) {
+                                    savingSheet = true
+                                    viewModel.submitLocal({ viewModel.updateMileage(vehicleId, mileage, correction) }) {
+                                        savingSheet = false
+                                        if (it) activeSheet = null
+                                    }
+                                }
                             },
                         )
                     }
                     null -> Unit
                 }
             }
+        }
+        if (activeSheet == null && error == "save_failed") {
+            val message = when (state.language) {
+                AppLanguage.FR -> "Enregistrement impossible. Vérifiez l’espace disponible."
+                AppLanguage.EN -> "Could not save. Check available storage."
+                AppLanguage.AR -> "تعذر الحفظ. تحقق من مساحة التخزين."
+            }
+            AlertDialog(
+                onDismissRequest = viewModel::clearError,
+                text = { Text(message) },
+                confirmButton = { TextButton(onClick = viewModel::clearError) { Text("OK") } },
+            )
         }
     }
 }

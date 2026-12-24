@@ -72,3 +72,5 @@ Before a production release, verify both platform builds, complete device accept
 Record the changed files, test commands and results, unverified platform checks, and any remaining release blockers. Use [the enhancement checklist](ENHANCEMENT-CHECKLIST.md) for current status. The audit and migration notes retain historical context.
 
 Reminder planning prioritizes the next request per vehicle within the 60-request cap. Weekly prompts and per-vehicle reminder settings synchronize with cloud settings. Android alarms are inexact and iOS delivery is controlled by the system.
+
+Routine local commits are serialized and saved off the UI thread before publishing state. Android shares the cloud mutex with local commits. iOS uses a commit gate and checks the expected state before applying a cloud result. Initial storage loading remains synchronous. Preserve these ordering and recovery guarantees when changing persistence.

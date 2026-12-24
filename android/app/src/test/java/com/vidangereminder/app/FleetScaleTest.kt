@@ -1,5 +1,6 @@
 package com.vidangereminder.app
 
+import com.vidangereminder.app.data.AppRepository
 import com.vidangereminder.app.domain.MaintenanceCalculator
 import com.vidangereminder.app.domain.ReminderPlanner
 import com.vidangereminder.app.domain.Validation
@@ -9,12 +10,16 @@ import com.vidangereminder.app.model.Vehicle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.system.measureTimeMillis
 
 /** Reports host JVM timings without imposing machine-dependent CI thresholds. */
 class FleetScaleTest {
+    @get:Rule val folder = TemporaryFolder()
+
     @Test fun representativeAndLargeFleets() {
         for (count in listOf(10, 100, 1000)) {
             val vehicles = (0 until count).map { index ->
@@ -35,7 +40,13 @@ class FleetScaleTest {
                 assertEquals(count, MaintenanceCalculator.vehicleCosts(state).size)
                 assertTrue(ReminderPlanner.planReminders(state, 1767225600000L, ZoneId.of("UTC")).size <= 60)
             }
-            println("Fleet scale: $count vehicles, ${records.size} records, $elapsed ms")
+            val repository = AppRepository(folder.newFolder("fleet-$count"))
+            val saveMillis = measureTimeMillis {
+                repository.saveState(state)
+                repository.saveState(state)
+            }
+            assertEquals(state, repository.loadState())
+            println("Fleet scale: $count vehicles, ${records.size} records, $elapsed ms planning, $saveMillis ms for two saves")
         }
     }
 }

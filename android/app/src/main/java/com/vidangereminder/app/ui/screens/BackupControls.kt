@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun BackupControls(language: AppLanguage, onExport: () -> String, onImport: (String) -> Boolean, onPreview: ((String) -> com.vidangereminder.app.domain.BackupMerger.Preview?)? = null, recovery: Boolean = false, onExportPrevious: (() -> String)? = null) {
+internal fun BackupControls(language: AppLanguage, onExport: () -> String, onImport: suspend (String) -> Boolean, onPreview: ((String) -> com.vidangereminder.app.domain.BackupMerger.Preview?)? = null, recovery: Boolean = false, onExportPrevious: (() -> String)? = null) {
     fun t(fr: String, en: String, ar: String) = when (language) {
         AppLanguage.FR -> fr
         AppLanguage.EN -> en
@@ -61,9 +61,12 @@ internal fun BackupControls(language: AppLanguage, onExport: () -> String, onImp
               "سيارات جديدة: ${result.newVehicles} · خدمات جديدة: ${result.newRecords} · عناصر موجودة: ${result.retained} · مختلفة: ${result.differing}. يتم الاحتفاظ بالنسخ المحلية.")
         } ?: t("Fichier invalide.", "Invalid backup file.", "ملف النسخة غير صالح.")) },
         confirmButton = { TextButton(onClick = {
-            val ok = pending?.let(onImport) == true
+            val text = pending
             pending = null
-            message = if (ok) t("Sauvegarde importée.", "Backup imported.", "تم استيراد النسخة.") else t("Import impossible. Vérifiez le fichier.", "Import failed. Check the file.", "تعذر الاستيراد. تحقق من الملف.")
+            scope.launch {
+                val ok = text?.let { onImport(it) } == true
+                message = if (ok) t("Sauvegarde importée.", "Backup imported.", "تم استيراد النسخة.") else t("Import impossible. Vérifiez le fichier.", "Import failed. Check the file.", "تعذر الاستيراد. تحقق من الملف.")
+            }
         }) { Text(if (recovery) t("Restaurer", "Restore", "استعادة") else t("Fusionner", "Merge", "دمج")) } },
         dismissButton = { TextButton(onClick = { pending = null }) { Text(t("Annuler", "Cancel", "إلغاء")) } },
     )

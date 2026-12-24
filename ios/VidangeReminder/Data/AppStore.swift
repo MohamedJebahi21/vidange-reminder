@@ -2,12 +2,28 @@ import Foundation
 import Combine
 import SwiftUI
 
+// Serializes commits while file I/O runs outside the main actor.
+@MainActor
+private final class StoreCommitGate {
+    private var held = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    func acquire() async {
+        if !held { held = true; return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+    func release() {
+        if waiters.isEmpty { held = false }
+        else { waiters.removeFirst().resume() }
+    }
+}
+
 @MainActor
 final class AppStore: ObservableObject {
     @Published private(set) var state: AppState
     @Published private(set) var error: String?
     var cloud: CloudAccountStore!
 
+    private let commits = StoreCommitGate()
     private let fileURL: URL
     private let backupURL: URL
     @Published private(set) var storageUnavailable: Bool
@@ -55,15 +71,21 @@ final class AppStore: ObservableObject {
     }
 
     @discardableResult
-    func update(_ change: (inout AppState) -> Void) -> Bool {
+    func update(_ change: (inout AppState) -> Void) async -> Bool {
+        await commits.acquire()
+        defer { commits.release() }
+        return await updateLocked(change)
+    }
+
+    private func updateLocked(_ change: (inout AppState) -> Void) async -> Bool {
         let old = state
         var next = old
         change(&next)
         next.reminders.kmSecond = min(next.reminders.kmFirst, next.reminders.kmSecond)
         guard next != old else { return true }
-        do { try persist(next) } catch { self.error = "save_failed"; return false }
+        do { try await persist(next) } catch { self.error = "save_failed"; return false }
+        await cloud?.recordLocalChange(old: old, new: next)
         state = next
-        cloud?.recordLocalChange(old: old, new: next)
         NotificationManager.reconcile(state: next)
         error = nil
         return true
@@ -71,23 +93,29 @@ final class AppStore: ObservableObject {
 
     func binding<Value>(_ path: WritableKeyPath<AppState, Value>) -> Binding<Value> {
         Binding(get: { self.state[keyPath: path] }, set: { value in
-            self.update { $0[keyPath: path] = value }
+            Task { await self.update { $0[keyPath: path] = value } }
         })
     }
 
-    private func persist(_ value: AppState) throws {
+    private func persist(_ value: AppState) async throws {
         guard !storageUnavailable else { throw CocoaError(.fileReadCorruptFile) }
-        var snapshot = value
-        snapshot.schemaVersion = 3
-        let data = try JSONEncoder().encode(snapshot)
-            if FileManager.default.fileExists(atPath: fileURL.path) {
-                try? FileManager.default.removeItem(at: backupURL)
-                try FileManager.default.copyItem(at: fileURL, to: backupURL)
+        let file = fileURL, backup = backupURL
+        try await Task.detached(priority: .utility) {
+            var snapshot = value
+            snapshot.schemaVersion = 3
+            let data = try JSONEncoder().encode(snapshot)
+            if FileManager.default.fileExists(atPath: file.path) {
+                try? FileManager.default.removeItem(at: backup)
+                try FileManager.default.copyItem(at: file, to: backup)
             }
-        try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }.value
     }
 
-    func applyCloud(_ value: AppState) throws {
+    func applyCloud(_ value: AppState, expected: AppState? = nil) async throws {
+        await commits.acquire()
+        defer { commits.release() }
+        if let expected, expected != state { throw CloudError.invalid("Local data changed during sync. Please retry.") }
         let vehiclesById = Dictionary(value.vehicles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         guard vehiclesById.count == value.vehicles.count,
               Set(value.records.map(\.id)).count == value.records.count,
@@ -96,7 +124,7 @@ final class AppStore: ObservableObject {
               (0...100_000).contains(value.reminders.kmFirst) && (0...value.reminders.kmFirst).contains(value.reminders.kmSecond) && (0...365).contains(value.reminders.daysBefore),
               ["TND", "EUR", "USD"].contains(value.currency)
         else { throw CloudError.invalid("Invalid cloud data was rejected. Device data is unchanged.") }
-        try persist(value)
+        try await persist(value)
         state = value
         NotificationManager.reconcile(state: value)
     }
@@ -105,17 +133,23 @@ final class AppStore: ObservableObject {
         try Data(contentsOf: backup ? backupURL : fileURL)
     }
 
-    func recoverBackup(_ data: Data) -> Bool {
+    func recoverBackup(_ data: Data) async -> Bool {
+        await commits.acquire()
+        defer { commits.release() }
         guard storageUnavailable, let restored = try? JSONDecoder().decode(AppState.self, from: data),
               restored.schemaVersion <= 3, validBackup(restored) else { return false }
         do {
-            for url in [fileURL, backupURL] where FileManager.default.fileExists(atPath: url.path) {
-                try FileManager.default.copyItem(at: url, to: url.appendingPathExtension("preserved-\(UUID().uuidString)"))
-            }
+            let file = fileURL, backup = backupURL
             var snapshot = restored
             snapshot.ownerId = nil
-            let encoded = try JSONEncoder().encode(snapshot)
-            try encoded.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            let value = snapshot
+            try await Task.detached(priority: .utility) {
+                for url in [file, backup] where FileManager.default.fileExists(atPath: url.path) {
+                    try FileManager.default.copyItem(at: url, to: url.appendingPathExtension("preserved-\(UUID().uuidString)"))
+                }
+                let encoded = try JSONEncoder().encode(value)
+                try encoded.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            }.value
             state = snapshot
             storageUnavailable = false
             error = nil
@@ -133,7 +167,9 @@ final class AppStore: ObservableObject {
         return try JSONEncoder().encode(snapshot)
     }
 
-    func mergeBackup(_ data: Data) -> Bool {
+    func mergeBackup(_ data: Data) async -> Bool {
+        await commits.acquire()
+        defer { commits.release() }
         guard let imported = try? JSONDecoder().decode(AppState.self, from: data),
               imported.schemaVersion <= 3, validBackup(imported) else { return false }
         var merged = state
@@ -143,7 +179,7 @@ final class AppStore: ObservableObject {
         merged.records += imported.records.filter { recordIds.insert($0.id).inserted }
         merged.onboardingDone = merged.onboardingDone || !merged.vehicles.isEmpty
         guard validBackup(merged) else { return false }
-        return update { $0 = merged }
+        return await updateLocked { $0 = merged }
     }
 
     private func validBackup(_ value: AppState) -> Bool {
@@ -178,10 +214,12 @@ final class AppStore: ObservableObject {
         return true
     }
 
-    func upsertVehicle(_ vehicle: Vehicle, correction: Bool = false) -> Bool {
+    func upsertVehicle(_ vehicle: Vehicle, correction: Bool = false) async -> Bool {
+        await commits.acquire()
+        defer { commits.release() }
         guard validateVehicle(vehicle, correction: correction) else { return false }
         let exists = state.vehicles.contains(where: { $0.id == vehicle.id })
-        return update { next in
+        return await updateLocked { next in
             if let idx = next.vehicles.firstIndex(where: { $0.id == vehicle.id }) {
                 next.vehicles[idx] = vehicle
             } else { next.vehicles.append(vehicle) }
@@ -190,8 +228,8 @@ final class AppStore: ObservableObject {
         }
     }
 
-    func deleteVehicle(id: String) {
-        update { next in
+    func deleteVehicle(id: String) async {
+        await update { next in
             next.vehicles.removeAll { $0.id == id }
             next.records.removeAll { $0.vehicleId == id }
             next.disabledReminderVehicleIds?.remove(id)
@@ -199,17 +237,19 @@ final class AppStore: ObservableObject {
         }
     }
 
-    func setVehicleReminders(_ id: String, enabled: Bool) {
-        update { next in
+    func setVehicleReminders(_ id: String, enabled: Bool) async {
+        await update { next in
             var ids = next.disabledReminderVehicleIds ?? []
             if enabled { ids.remove(id) } else { ids.insert(id) }
             next.disabledReminderVehicleIds = ids
         }
     }
 
-    func upsertRecord(_ record: MaintenanceRecord) -> Bool {
+    func upsertRecord(_ record: MaintenanceRecord) async -> Bool {
+        await commits.acquire()
+        defer { commits.release() }
         guard validateRecord(record) else { return false }
-        return update { next in
+        return await updateLocked { next in
             if let idx = next.records.firstIndex(where: { $0.id == record.id }) {
                 next.records[idx] = record
             } else { next.records.append(record) }
@@ -219,15 +259,17 @@ final class AppStore: ObservableObject {
         }
     }
 
-    func deleteRecord(id: String) {
-        update { $0.records.removeAll { $0.id == id } }
+    func deleteRecord(id: String) async {
+        await update { $0.records.removeAll { $0.id == id } }
     }
 
-    func updateMileage(vehicleId: String, mileage: Int, correction: Bool = false) -> Bool {
+    func updateMileage(vehicleId: String, mileage: Int, correction: Bool = false) async -> Bool {
+        await commits.acquire()
+        defer { commits.release() }
         guard let vehicle = state.vehicles.first(where: { $0.id == vehicleId }) else { error = "vehicle"; return false }
         guard correction || mileage >= vehicle.currentMileage else { error = "correction"; return false }
         guard mileage >= 0 && mileage <= 10_000_000 else { error = "mileage"; return false }
-        return update { next in
+        return await updateLocked { next in
             if let idx = next.vehicles.firstIndex(where: { $0.id == vehicleId }) {
                 next.vehicles[idx].currentMileage = mileage
             }

@@ -72,7 +72,7 @@ struct SettingsView: View {
                     Picker(store.state.language.text("Devise", "Currency", "العملة"), selection: Binding(get: { store.state.currency }, set: { currency in
                         if currency != store.state.currency && store.state.records.contains(where: { $0.cost != nil }) {
                             pendingCurrency = currency
-                        } else { store.update { $0.currency = currency } }
+                        } else { Task { await store.update { $0.currency = currency } } }
                     })) {
                         ForEach(["TND", "EUR", "USD"], id: \.self) { Text($0).tag($0) }
                     }
@@ -88,7 +88,7 @@ struct SettingsView: View {
                     Toggle(store.state.language.text("Notifications locales", "Local notifications", "الإشعارات المحلية"), isOn: store.binding(\.reminders.localEnabled))
                     Toggle(store.state.language.text("Rappel hebdomadaire du kilométrage", "Weekly mileage prompt", "تذكير أسبوعي بالمسافة"),
                            isOn: Binding(get: { store.state.reminders.mileagePrompts ?? false },
-                                         set: { value in store.update { $0.reminders.mileagePrompts = value } }))
+                                         set: { value in Task { await store.update { $0.reminders.mileagePrompts = value } } }))
                     if notificationStatus == .denied {
                         Button(store.state.language.text("Ouvrir les réglages des notifications", "Open notification settings", "فتح إعدادات الإشعارات")) {
                             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -109,7 +109,7 @@ struct SettingsView: View {
             .confirmationDialog(store.state.language.text("Changer la devise ?", "Change currency?", "تغيير العملة؟"),
                                 isPresented: Binding(get: { pendingCurrency != nil }, set: { if !$0 { pendingCurrency = nil } })) {
                 Button(store.state.language.text("Confirmer", "Confirm", "تأكيد")) {
-                    if let currency = pendingCurrency { store.update { $0.currency = currency } }
+                    if let currency = pendingCurrency { Task { await store.update { $0.currency = currency } } }
                     pendingCurrency = nil
                 }
                 Button(store.state.language.text("Annuler", "Cancel", "إلغاء"), role: .cancel) { pendingCurrency = nil }
@@ -137,10 +137,13 @@ struct SettingsView: View {
             .confirmationDialog(store.state.language.text("Fusionner la sauvegarde ?", "Merge backup?", "دمج النسخة؟"),
                 isPresented: $showMerge, titleVisibility: .visible) {
                 Button(store.state.language.text("Fusionner", "Merge", "دمج")) {
-                    let ok = pending.map { store.mergeBackup($0) } ?? false
+                    let data = pending
                     pending = nil
-                    message = ok ? store.state.language.text("Sauvegarde importée.", "Backup imported.", "تم استيراد النسخة.") :
-                        store.state.language.text("Import impossible.", "Import failed.", "تعذر الاستيراد.")
+                    Task {
+                        let ok = if let data { await store.mergeBackup(data) } else { false }
+                        message = ok ? store.state.language.text("Sauvegarde importée.", "Backup imported.", "تم استيراد النسخة.") :
+                            store.state.language.text("Import impossible.", "Import failed.", "تعذر الاستيراد.")
+                    }
                 }
                 Button(store.state.language.text("Annuler", "Cancel", "إلغاء"), role: .cancel) { pending = nil }
             } message: {
@@ -250,9 +253,12 @@ struct RecoveryView: View {
         }
         .confirmationDialog(t("Restaurer la sauvegarde ?", "Restore backup?", "استعادة النسخة؟"), isPresented: $confirm) {
             Button(t("Restaurer", "Restore", "استعادة")) {
-                let ok = pending.map { store.recoverBackup($0) } ?? false
+                let data = pending
                 pending = nil
-                if !ok { message = t("Restauration impossible.", "Restore failed.", "تعذرت الاستعادة.") }
+                Task {
+                    let ok = if let data { await store.recoverBackup(data) } else { false }
+                    if !ok { message = t("Restauration impossible.", "Restore failed.", "تعذرت الاستعادة.") }
+                }
             }
             Button(t("Annuler", "Cancel", "إلغاء"), role: .cancel) { pending = nil }
         } message: {

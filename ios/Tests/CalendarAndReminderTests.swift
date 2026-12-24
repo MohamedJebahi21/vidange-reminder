@@ -92,7 +92,16 @@ final class CalendarAndReminderTests: XCTestCase {
             XCTAssertEqual(MaintenanceCalculator.serviceQueue(state: state, now: now).count, count)
             XCTAssertEqual(MaintenanceCalculator.vehicleCosts(state: state).count, count)
             XCTAssertLessThanOrEqual(LocalReminderPlanner.plan(state: state, now: now).count, 60)
-            print("Fleet scale: \(count) vehicles, \(state.records.count) records, \(Date().timeIntervalSince(start)) s")
+            let planningSeconds = Date().timeIntervalSince(start)
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let file = directory.appendingPathComponent("state.json")
+            let saveStart = Date()
+            try JSONEncoder().encode(state).write(to: file, options: .atomic)
+            let saveSeconds = Date().timeIntervalSince(saveStart)
+            XCTAssertEqual(try JSONDecoder().decode(AppState.self, from: Data(contentsOf: file)), state)
+            print("Fleet scale: \(count) vehicles, \(state.records.count) records, \(planningSeconds) s planning, \(saveSeconds) s JSON write")
         }
     }
 

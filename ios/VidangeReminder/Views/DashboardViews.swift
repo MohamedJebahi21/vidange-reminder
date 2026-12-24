@@ -224,7 +224,7 @@ struct VehiclesView: View {
             List {
                 ForEach(store.state.vehicles) { vehicle in
                     VStack(alignment: .leading) {
-                    Button { store.update { $0.selectedVehicleId = vehicle.id } } label: {
+                    Button { Task { await store.update { $0.selectedVehicleId = vehicle.id } } } label: {
                         HStack {
                             VStack(alignment: .leading) {
                                 Text(vehicle.name).font(.headline)
@@ -246,7 +246,7 @@ struct VehiclesView: View {
                     if vehicle.fuel != .electric {
                         Toggle(store.state.language.text("Rappels", "Reminders", "التذكيرات"), isOn: Binding(
                             get: { !(store.state.disabledReminderVehicleIds?.contains(vehicle.id) ?? false) },
-                            set: { store.setVehicleReminders(vehicle.id, enabled: $0) }
+                            set: { enabled in Task { await store.setVehicleReminders(vehicle.id, enabled: enabled) } }
                         ))
                     }
                     }
@@ -259,7 +259,7 @@ struct VehiclesView: View {
                     .accessibilityLabel(store.state.language.text("Ajouter un véhicule", "Add vehicle", "إضافة سيارة"))
             } }
             .alert(store.state.language.text("Supprimer le véhicule ?", "Delete vehicle?", "حذف السيارة؟"), isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
-                Button(store.state.language.text("Supprimer", "Delete", "حذف"), role: .destructive) { if let pendingDelete { store.deleteVehicle(id: pendingDelete.id) }; pendingDelete = nil }
+                Button(store.state.language.text("Supprimer", "Delete", "حذف"), role: .destructive) { if let pendingDelete { Task { await store.deleteVehicle(id: pendingDelete.id) } }; pendingDelete = nil }
                 Button(store.state.language.text("Annuler", "Cancel", "إلغاء"), role: .cancel) { pendingDelete = nil }
             } message: {
                 Text(store.state.language.text("Ce véhicule et son historique seront supprimés.", "This vehicle and its service history will be deleted.", "سيتم حذف السيارة وسجل صيانتها."))
@@ -317,7 +317,7 @@ struct HistoryView: View {
                 }
             } }
             .alert(store.state.language.text("Supprimer la vidange ?", "Delete record?", "حذف السجل؟"), isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
-                Button(store.state.language.text("Supprimer", "Delete", "حذف"), role: .destructive) { if let pendingDelete { store.deleteRecord(id: pendingDelete.id) }; pendingDelete = nil }
+                Button(store.state.language.text("Supprimer", "Delete", "حذف"), role: .destructive) { if let pendingDelete { Task { await store.deleteRecord(id: pendingDelete.id) } }; pendingDelete = nil }
                 Button(store.state.language.text("Annuler", "Cancel", "إلغاء"), role: .cancel) { pendingDelete = nil }
             }
         }

@@ -46,9 +46,13 @@ final class CloudAccountStore: ObservableObject {
 
     deinit { monitor.cancel(); retryTask?.cancel() }
 
-    func recordLocalChange(old: AppState, new: AppState) {
-        guard let owner = new.ownerId, let engine else { return }
-        do { try engine.journal.recordChanges(owner, old: old, new: new); CloudBackgroundSync.schedule(); syncNow() }
+    func recordLocalChange(old: AppState, new: AppState) async {
+        guard let owner = new.ownerId, let journal = engine?.journal else { return }
+        do {
+            try await Task.detached(priority: .utility) { try journal.recordChanges(owner, old: old, new: new) }.value
+            CloudBackgroundSync.schedule()
+            syncNow()
+        }
         catch { self.error = "Saved locally. Cloud queue needs attention: \(error.localizedDescription)" }
     }
 
@@ -81,7 +85,7 @@ final class CloudAccountStore: ObservableObject {
     } }
     func signOut() { perform {
         try await self.client?.signOut()
-        try self.switchProfile(nil)
+        try await self.switchProfile(nil)
         self.email = nil; self.recovery = false; self.preview = nil; self.conflicts = []
         self.message = "Signed out. Guest data is available; account data remains cached separately."
     } }
@@ -91,7 +95,7 @@ final class CloudAccountStore: ObservableObject {
         self.email = client.session?.email; self.recovery = client.session?.recovery ?? false
         guard let session = try await client.validSession() else { throw CloudError.invalid("Sign in again to continue") }
         if store.state.ownerId != session.userId {
-            try switchProfile(engine.journal.scope(session.userId).initialized ? session.userId : nil)
+            try await switchProfile(engine.journal.scope(session.userId).initialized ? session.userId : nil)
         }
         if !engine.journal.scope(session.userId).initialized {
             preview = try await engine.api.snapshot(session)
@@ -100,22 +104,27 @@ final class CloudAccountStore: ObservableObject {
 
     func mergeLocal() { perform {
         guard let session = try await self.client?.validSession(), let engine = self.engine, let preview = self.preview else { return }
-        try self.archiveLocal()
-        try self.switchProfile(session.userId, replacement: self.store.state)
-        try engine.importLocal(self.store.state, session: session, remote: preview)
+        try await self.archiveLocal()
+        try await self.switchProfile(session.userId, replacement: self.store.state)
+        let local = self.store.state
+        try await Task.detached(priority: .utility) { try engine.importLocal(local, session: session, remote: preview) }.value
         self.preview = nil
         try await self.synchronize(session)
     } }
     func useCloud() { perform {
         guard let session = try await self.client?.validSession(), let engine = self.engine, let preview = self.preview else { return }
-        try self.archiveLocal()
+        try await self.archiveLocal()
         let state = try CloudMapping.state(preview, fallback: AppState())
-        try self.switchProfile(session.userId, replacement: state)
-        try engine.journal.update(session.userId) { scope in
-            scope.initialized = true; scope.pending = [:]; scope.conflicts = [:]
-            for (key, mutation) in preview { scope.known[key] = mutation.baseRevision }
-            scope.baseline = CloudMapping.rows(self.store.state, userId: session.userId)
-        }
+        try await self.switchProfile(session.userId, replacement: state)
+        let local = self.store.state
+        let journal = engine.journal
+        try await Task.detached(priority: .utility) {
+            try journal.update(session.userId) { scope in
+                scope.initialized = true; scope.pending = [:]; scope.conflicts = [:]
+                for (key, mutation) in preview { scope.known[key] = mutation.baseRevision }
+                scope.baseline = CloudMapping.rows(local, userId: session.userId)
+            }
+        }.value
         self.preview = nil
         try await self.synchronize(session)
     } }
@@ -125,18 +134,21 @@ final class CloudAccountStore: ObservableObject {
         if local && conflict.entity == "maintenance_records" && engine.journal.scope(session.userId).conflicts["vehicles:" + conflict.local.text("vehicle_id")] != nil {
             throw CloudError.invalid("Resolve the vehicle conflict before choosing its history")
         }
-        if !local && conflict.entity == "vehicles" && (conflict.remote.isEmpty || !conflict.remote.isLive) {
-            try engine.journal.update(session.userId) { scope in
-                for (key, mutation) in scope.pending where mutation.entity == "maintenance_records" && mutation.row.text("vehicle_id") == conflict.recordId {
-                    scope.resolved.append(CloudConflict(entity: mutation.entity, recordId: mutation.id, local: mutation.row, remote: [:], remoteRevision: mutation.baseRevision ?? 0))
-                    scope.pending.removeValue(forKey: key)
-                }
-                for (key, child) in scope.conflicts where child.entity == "maintenance_records" && child.local.text("vehicle_id") == conflict.recordId {
-                    scope.resolved.append(child); scope.conflicts.removeValue(forKey: key)
+        let journal = engine.journal
+        try await Task.detached(priority: .utility) {
+            if !local && conflict.entity == "vehicles" && (conflict.remote.isEmpty || !conflict.remote.isLive) {
+                try journal.update(session.userId) { scope in
+                    for (key, mutation) in scope.pending where mutation.entity == "maintenance_records" && mutation.row.text("vehicle_id") == conflict.recordId {
+                        scope.resolved.append(CloudConflict(entity: mutation.entity, recordId: mutation.id, local: mutation.row, remote: [:], remoteRevision: mutation.baseRevision ?? 0))
+                        scope.pending.removeValue(forKey: key)
+                    }
+                    for (key, child) in scope.conflicts where child.entity == "maintenance_records" && child.local.text("vehicle_id") == conflict.recordId {
+                        scope.resolved.append(child); scope.conflicts.removeValue(forKey: key)
+                    }
                 }
             }
-        }
-        try engine.journal.choose(session.userId, conflict: conflict, local: local)
+            try journal.choose(session.userId, conflict: conflict, local: local)
+        }.value
         try await self.synchronize(session)
     } }
     func syncNow() {
@@ -157,29 +169,44 @@ final class CloudAccountStore: ObservableObject {
     }
     private func synchronize(_ session: CloudSession) async throws {
         guard let engine, store.state.ownerId == session.userId else { return }
-        try engine.journal.recoverUnqueued(session.userId, state: store.state)
-        var state = try await engine.sync(session, local: store.state)
+        let local = store.state
+        let journal = engine.journal
+        try await Task.detached(priority: .utility) { try journal.recoverUnqueued(session.userId, state: local) }.value
+        var state = try await engine.sync(session, local: local)
+        guard store.state == local else { resyncRequested = true; return }
         state.ownerId = session.userId
-        try store.applyCloud(state)
-        try engine.journal.update(session.userId) { $0.baseline = CloudMapping.rows(state, userId: session.userId) }
+        try await store.applyCloud(state, expected: local)
+        let committed = state
+        try await Task.detached(priority: .utility) {
+            try journal.update(session.userId) { $0.baseline = CloudMapping.rows(committed, userId: session.userId) }
+        }.value
         conflicts = Array(engine.journal.scope(session.userId).conflicts.values).sorted { $0.id < $1.id }
         message = conflicts.isEmpty ? "Last sync just now" : "\(conflicts.count) conflict(s) need your choice"
         email = client?.session?.email
     }
 
     private func profileURL(_ owner: String?) -> URL { directory.appendingPathComponent("profile_" + (owner ?? "guest").filter { $0.isLetter || $0.isNumber || $0 == "-" } + ".json") }
-    private func switchProfile(_ owner: String?, replacement: AppState? = nil) throws {
-        if store.state.ownerId == owner && replacement == nil { return }
-        try JSONEncoder().encode(store.state).write(to: profileURL(store.state.ownerId), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        var state: AppState
-        if let replacement { state = replacement }
-        else if FileManager.default.fileExists(atPath: profileURL(owner).path) { state = try JSONDecoder().decode(AppState.self, from: Data(contentsOf: profileURL(owner))) }
-        else { state = AppState() }
+    private func switchProfile(_ owner: String?, replacement: AppState? = nil) async throws {
+        let local = store.state
+        if local.ownerId == owner && replacement == nil { return }
+        let previousURL = profileURL(local.ownerId), nextURL = profileURL(owner)
+        var state = try await Task.detached(priority: .utility) {
+            try JSONEncoder().encode(local).write(to: previousURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            if let replacement { return replacement }
+            if FileManager.default.fileExists(atPath: nextURL.path) {
+                return try JSONDecoder().decode(AppState.self, from: Data(contentsOf: nextURL))
+            }
+            return AppState()
+        }.value
         state.ownerId = owner
-        try store.applyCloud(state)
+        try await store.applyCloud(state, expected: local)
     }
-    private func archiveLocal() throws {
-        try JSONEncoder().encode(store.state).write(to: directory.appendingPathComponent("before_cloud_" + UUID().uuidString + ".json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    private func archiveLocal() async throws {
+        let local = store.state
+        let url = directory.appendingPathComponent("before_cloud_" + UUID().uuidString + ".json")
+        try await Task.detached(priority: .utility) {
+            try JSONEncoder().encode(local).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }.value
     }
     private func perform(_ action: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }

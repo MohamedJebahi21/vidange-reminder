@@ -28,6 +28,7 @@ struct VehicleFormSheet: View {
     @State private var oilType = ""
     @State private var fuel: FuelType = .petrol
     @State private var inputError = false
+    @State private var saving = false
     @FocusState private var focus: FormField?
 
     private var firstInvalidField: FormField {
@@ -75,6 +76,7 @@ struct VehicleFormSheet: View {
                 if inputError || store.error == "invalid" { Text(validationHint).foregroundColor(.red) }
             }
             .scrollDismissesKeyboard(.interactively)
+            .interactiveDismissDisabled(saving)
             .navigationTitle(existing == nil ? store.state.language.text("Ajouter un véhicule", "Add vehicle", "إضافة سيارة") :
                 store.state.language.text("Modifier le véhicule", "Edit vehicle", "تعديل السيارة"))
             .toolbar {
@@ -82,7 +84,7 @@ struct VehicleFormSheet: View {
                     Spacer()
                     Button(store.state.language.text("Terminé", "Done", "تم")) { focus = nil }
                 }
-                ToolbarItem(placement: .cancellationAction) { Button(store.state.language.text("Annuler", "Cancel", "إلغاء")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(store.state.language.text("Annuler", "Cancel", "إلغاء")) { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(store.state.language.text("Enregistrer", "Save", "حفظ")) {
                         guard let m = InputNumber.integer(mileage), let modelYear = InputNumber.integer(year),
@@ -105,7 +107,12 @@ struct VehicleFormSheet: View {
                             oilType: oilType,
                             createdAt: existing?.createdAt ?? Date()
                         )
-                        if store.upsertVehicle(v) { dismiss() } else if store.error == "invalid" { focus = firstInvalidField }
+                        guard !saving else { return }
+                        saving = true
+                        Task {
+                            defer { saving = false }
+                            if await store.upsertVehicle(v) { dismiss() } else if store.error == "invalid" { focus = firstInvalidField }
+                        }
                     }
                 }
             }
@@ -134,6 +141,7 @@ struct RecordFormSheet: View {
     @State private var oilType = ""
     @State private var notes = ""
     @State private var inputError = false
+    @State private var saving = false
     @FocusState private var focus: FormField?
 
     private var validationHint: String {
@@ -162,13 +170,14 @@ struct RecordFormSheet: View {
                 if inputError || store.error == "invalid" { Text(validationHint).foregroundColor(.red) }
             }
             .scrollDismissesKeyboard(.interactively)
+            .interactiveDismissDisabled(saving)
             .navigationTitle(store.state.language.text("Ajouter une vidange", "Log oil change", "تسجيل تغيير الزيت"))
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button(store.state.language.text("Terminé", "Done", "تم")) { focus = nil }
                 }
-                ToolbarItem(placement: .cancellationAction) { Button(store.state.language.text("Annuler", "Cancel", "إلغاء")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(store.state.language.text("Annuler", "Cancel", "إلغاء")) { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(store.state.language.text("Enregistrer", "Save", "حفظ")) {
                         guard let distance = InputNumber.integer(mileage),
@@ -191,8 +200,13 @@ struct RecordFormSheet: View {
                             garage: garage,
                             notes: notes
                         )
-                        if store.upsertRecord(r) { dismiss() } else if store.error == "invalid" {
-                            focus = (InputNumber.decimal(cost) ?? 0) < 0 ? .cost : .mileage
+                        guard !saving else { return }
+                        saving = true
+                        Task {
+                            defer { saving = false }
+                            if await store.upsertRecord(r) { dismiss() } else if store.error == "invalid" {
+                                focus = (InputNumber.decimal(cost) ?? 0) < 0 ? .cost : .mileage
+                            }
                         }
                     }
                 }
@@ -214,6 +228,7 @@ struct MileageSheet: View {
     @State private var value = ""
     @State private var correctionRequested = false
     @State private var inputError = false
+    @State private var saving = false
     @FocusState private var focus: FormField?
 
     var body: some View {
@@ -226,17 +241,23 @@ struct MileageSheet: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .interactiveDismissDisabled(saving)
             .navigationTitle(store.state.language.text("Modifier le kilométrage", "Update mileage", "تحديث المسافة"))
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button(store.state.language.text("Terminé", "Done", "تم")) { focus = nil }
                 }
-                ToolbarItem(placement: .cancellationAction) { Button(store.state.language.text("Annuler", "Cancel", "إلغاء")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(store.state.language.text("Annuler", "Cancel", "إلغاء")) { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(store.state.language.text("Enregistrer", "Save", "حفظ")) {
                         guard let mileage = InputNumber.integer(value) else { inputError = true; focus = .mileage; return }
-                        if store.updateMileage(vehicleId: vehicle.id, mileage: mileage, correction: correctionRequested) { dismiss() }
+                        guard !saving else { return }
+                        saving = true
+                        Task {
+                            defer { saving = false }
+                            if await store.updateMileage(vehicleId: vehicle.id, mileage: mileage, correction: correctionRequested) { dismiss() }
+                        }
                     }
                 }
             }

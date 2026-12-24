@@ -17,7 +17,7 @@ This checklist tracks the 20 findings from the [application audit](APPLICATION-A
 - [x] 8. Show notification permission status and provide system settings recovery.
 - [x] 9. Warn before changing the currency used to display historical amounts.
 - [x] 10. Provide targeted validation messages and focus invalid form fields.
-- [ ] 11. Move all snapshot and journal disk work off the UI thread. Reminder planning and Android reconciliation run in the background. Snapshot saves still precede state publication on the UI thread to preserve durability.
+- [x] 11. Move routine snapshot and journal writes off the UI thread. Commits are serialized and state is published after the atomic save. Initial storage loading still occurs during startup.
 - [x] 12. Index records for fleet calculations and validation, and add representative and large-fleet timing tests. See [fleet measurements](FLEET-MEASUREMENTS.md). A database migration is deferred pending device measurements.
 - [x] 13. Preview added and retained IDs before merging a backup.
 - [ ] 14. Verify the deployed Supabase migration and authenticated multi-device sync in a disposable project. Local SQL tests do not cover deployment.

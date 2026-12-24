@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -59,10 +61,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val syncJournal = runtime.journal
     private val syncEngine = runtime.engine
     private val cloudMutex = runtime.mutex
-    private var syncJob: Job? = null
-    private var syncAgain = false
-    private var retryJob: Job? = null
-    private var retryAttempt = 0
+    @Volatile private var syncJob: Job? = null
+    @Volatile private var syncAgain = false
+    @Volatile private var retryJob: Job? = null
+    @Volatile private var retryAttempt = 0
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) { viewModelScope.launch { syncNow() } }
@@ -75,8 +77,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openReminder(vehicleId: String) {
         if (_state.value.vehicles.any { it.id == vehicleId }) {
-            selectVehicle(vehicleId)
-            _reminderRoute.value = vehicleId
+            submitLocal({ selectVehicle(vehicleId) }) {
+                if (it) _reminderRoute.value = vehicleId
+            }
         }
     }
 
@@ -92,6 +95,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (sessionStore.load() != null && SupabaseConfig.isConfigured) cloudAction { prepareSignedInAccount() }
     }
 
+    /** Serialize local commits with cloud/profile operations and keep disk work off the UI thread. */
+    fun submitLocal(action: () -> Boolean, completed: (Boolean) -> Unit = {}): Job = viewModelScope.launch {
+        val saved = cloudMutex.withLock { withContext(Dispatchers.IO) { action() } }
+        completed(saved)
+        if (saved) syncNow()
+    }
+
+    suspend fun importBackupAsync(text: String): Boolean {
+        val saved = cloudMutex.withLock { withContext(Dispatchers.IO) { importBackup(text) } }
+        if (saved) syncNow()
+        return saved
+    }
+
+    suspend fun saveRemindersAsync(settings: ReminderSettings): Boolean {
+        val saved = cloudMutex.withLock { withContext(Dispatchers.IO) { updateReminders(settings) } }
+        if (saved) syncNow()
+        return saved
+    }
+
+    suspend fun recoverBackupAsync(text: String): Boolean =
+        cloudMutex.withLock { withContext(Dispatchers.IO) { recoverBackup(text) } }
+
     private fun updateState(transform: (AppState) -> AppState): Boolean {
         return try {
             val previous = _state.value
@@ -106,7 +131,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = next
             _error.value = null
             ReminderScheduler.requestReconcile(getApplication(), repository)
-            syncNow()
             true
         } catch (error: IllegalArgumentException) {
             _error.value = error.message ?: "invalid"
@@ -143,11 +167,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ReminderScheduler.requestReconcile(getApplication(), repository)
     }
 
-    fun selectVehicle(id: String) {
-        if (_state.value.vehicles.any { it.id == id }) {
-            updateState { it.copy(selectedVehicleId = id) }
-        }
-    }
+    fun selectVehicle(id: String): Boolean =
+        if (_state.value.vehicles.any { it.id == id }) updateState { it.copy(selectedVehicleId = id) } else false
 
     fun upsertVehicle(vehicle: Vehicle, correction: Boolean = false): Boolean {
         return updateState { current ->
@@ -166,8 +187,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteVehicle(id: String) {
-        updateState { current ->
+    fun deleteVehicle(id: String): Boolean {
+        return updateState { current ->
             val remaining = current.vehicles.filterNot { it.id == id }
             current.copy(
                 vehicles = remaining,
@@ -178,8 +199,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setVehicleReminders(id: String, enabled: Boolean) {
-        updateState { current ->
+    fun setVehicleReminders(id: String, enabled: Boolean): Boolean {
+        return updateState { current ->
             if (enabled) current.copy(disabledReminderVehicleIds = current.disabledReminderVehicleIds - id)
             else current.copy(disabledReminderVehicleIds = current.disabledReminderVehicleIds + id)
         }
@@ -201,8 +222,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteRecord(id: String) {
-        updateState { it.copy(records = it.records.filterNot { r -> r.id == id }) }
+    fun deleteRecord(id: String): Boolean {
+        return updateState { it.copy(records = it.records.filterNot { r -> r.id == id }) }
     }
 
     fun updateMileage(vehicleId: String, mileage: Int, correction: Boolean = false): Boolean {
@@ -221,16 +242,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return updateState { Validation.reminders(settings); it.copy(reminders = settings) }
     }
 
-    fun setTheme(theme: ThemeMode) {
-        updateState { it.copy(theme = theme) }
+    fun setTheme(theme: ThemeMode): Boolean {
+        return updateState { it.copy(theme = theme) }
     }
 
-    fun setLanguage(language: AppLanguage) {
-        updateState { it.copy(language = language) }
+    fun setLanguage(language: AppLanguage): Boolean {
+        return updateState { it.copy(language = language) }
     }
 
-    fun setCurrency(currency: String) {
-        updateState { it.copy(currency = currency) }
+    fun setCurrency(currency: String): Boolean {
+        return updateState { it.copy(currency = currency) }
     }
 
     fun register(email: String, password: String) = cloudAction {
@@ -312,7 +333,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!SupabaseConfig.isConfigured || sessionStore.load() == null) return
         syncAgain = true
         if (syncJob?.isActive == true) return
-        syncJob = viewModelScope.launch {
+        syncJob = viewModelScope.launch(Dispatchers.IO) {
             delay(400)
             cloudMutex.withLock {
                 do {
@@ -354,21 +375,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _cloud.value = _cloud.value.copy(busy = false, recovery = false, message = "Password updated")
     }
 
-    private fun applySync(result: SyncResult, message: String) {
-        Validation.state(result.state)
-        repository.saveState(result.state)
-        repository.activeOwner?.let { syncJournal.rememberLocalSnapshot(it, result.state) }
-        _state.value = result.state
+    private suspend fun applySync(result: SyncResult, message: String) {
+        withContext(Dispatchers.IO) {
+            Validation.state(result.state)
+            repository.saveState(result.state)
+            repository.activeOwner?.let { syncJournal.rememberLocalSnapshot(it, result.state) }
+            _state.value = result.state
+        }
         retryAttempt = 0
         retryJob?.cancel()
-        ReminderScheduler.reconcile(getApplication(), result.state, repository)
+        ReminderScheduler.requestReconcile(getApplication(), repository)
         val session = sessionStore.load()
         _cloud.value = _cloud.value.copy(busy = false, email = session?.email, migrationRequired = false, preview = null,
             conflicts = session?.let { syncJournal.conflicts(it.userId) }.orEmpty(), conflictCount = result.conflictCount,
             lastSyncMessage = if (result.conflictCount > 0) "${message} · ${result.conflictCount} conflict(s) need review" else message, error = null)
     }
 
-    private fun cloudAction(action: suspend () -> Unit): Job = viewModelScope.launch {
+    private fun cloudAction(action: suspend () -> Unit): Job = viewModelScope.launch(Dispatchers.IO) {
         cloudMutex.withLock {
             try { action() } catch (e: Exception) { showCloudError(e) }
         }

@@ -37,7 +37,7 @@ class CloudRuntime private constructor(context: Context) {
 }
 
 class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result = withContext(Dispatchers.Main.immediate) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val runtime = CloudRuntime.get(applicationContext)
         runtime.mutex.withLock {
             try {
@@ -49,7 +49,7 @@ class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 runtime.repository.saveState(result.state)
                 runtime.state.value = result.state
                 runtime.journal.rememberLocalSnapshot(session.userId, result.state)
-                ReminderScheduler.reconcile(applicationContext, result.state, runtime.repository)
+                ReminderScheduler.requestReconcile(applicationContext, runtime.repository)
                 if (runtime.journal.pending(session.userId).isNotEmpty() && result.conflictCount == 0) Result.retry() else Result.success()
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {

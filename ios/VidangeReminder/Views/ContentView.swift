@@ -39,7 +39,7 @@ struct ContentView: View {
                     onAddVehicle: { editingVehicle = nil; showAddVehicle = true },
                     onAddRecord: { editingRecord = nil; showAddRecord = true },
                     onUpdateMileage: { showMileage = true },
-                    onSelectVehicle: { id in store.update { $0.selectedVehicleId = id } }
+                    onSelectVehicle: { id in Task { await store.update { $0.selectedVehicleId = id } } }
                 )
                 .tabItem { Label(label("Accueil", "Home", "الرئيسية"), systemImage: "house.fill") }
                 .tag(0)
@@ -89,7 +89,7 @@ struct ContentView: View {
     private func openPendingReminder() {
         guard let id = VidangeNotificationDelegate.takeVehicle(),
               store.state.vehicles.contains(where: { $0.id == id }) else { return }
-        store.update { $0.selectedVehicleId = id }
+        Task { await store.update { $0.selectedVehicleId = id } }
         showAddVehicle = false
         showAddRecord = false
         showMileage = false

@@ -9,10 +9,10 @@ struct CloudScope: Codable {
     var baseline: [String: CloudMutation]?
 }
 
-@MainActor
-final class CloudJournal {
+final class CloudJournal: @unchecked Sendable {
+    private let lock = NSRecursiveLock()
     private let file: URL
-    private(set) var scopes: [String: CloudScope]
+    private var scopes: [String: CloudScope]
     init(directory: URL) throws {
         file = directory.appendingPathComponent("supabase_sync_v1.json")
         let backup = file.appendingPathExtension("bak")
@@ -22,8 +22,12 @@ final class CloudJournal {
             catch { scopes = try JSONDecoder().decode([String: CloudScope].self, from: Data(contentsOf: backup)) }
         }
     }
-    func scope(_ id: String) -> CloudScope { scopes[id] ?? CloudScope() }
+    func scope(_ id: String) -> CloudScope {
+        lock.lock(); defer { lock.unlock() }
+        return scopes[id] ?? CloudScope()
+    }
     func update(_ id: String, _ edit: (inout CloudScope) -> Void) throws {
+        lock.lock(); defer { lock.unlock() }
         var next = scope(id)
         edit(&next)
         let previous = scopes
@@ -125,8 +129,7 @@ final class CloudDataAPI {
     }
 }
 
-@MainActor
-final class CloudSyncEngine {
+final class CloudSyncEngine: @unchecked Sendable {
     let journal: CloudJournal
     let api: CloudDataAPI
     init(journal: CloudJournal, api: CloudDataAPI) { self.journal = journal; self.api = api }
