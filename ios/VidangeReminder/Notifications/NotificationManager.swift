@@ -72,7 +72,11 @@ enum NotificationManager {
             let settings = await center.notificationSettings()
             guard current == revision, state.reminders.localEnabled,
                   settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
-            let plans = LocalReminderPlanner.plan(state: state, delivered: Set(keys))
+            let deliveredKeys = Set(keys)
+            let plans = await Task.detached(priority: .utility) {
+                LocalReminderPlanner.plan(state: state, delivered: deliveredKeys)
+            }.value
+            guard current == revision else { return }
             scheduled = [:]
             for plan in plans {
                 guard current == revision, let vehicle = state.vehicles.first(where: { $0.id == plan.vehicleId }) else { return }

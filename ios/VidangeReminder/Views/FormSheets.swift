@@ -30,6 +30,23 @@ struct VehicleFormSheet: View {
     @State private var inputError = false
     @FocusState private var focus: FormField?
 
+    private var validationHint: String {
+        let language = store.state.language
+        if brand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return language.text("Renseignez la marque et le modèle.", "Enter the brand and model.", "أدخل العلامة التجارية والطراز.")
+        }
+        if let y = InputNumber.integer(year), !(1900...(Calendar.current.component(.year, from: Date()) + 1)).contains(y) {
+            return language.text("Vérifiez l’année.", "Check the year.", "تحقق من السنة.")
+        }
+        if let km = InputNumber.integer(kmInterval), !(500...100_000).contains(km) {
+            return language.text("L’intervalle doit être compris entre 500 et 100 000 km.", "The interval must be 500–100,000 km.", "يجب أن يكون الفاصل بين 500 و100000 كم.")
+        }
+        if let months = InputNumber.integer(monthInterval), !(1...120).contains(months) {
+            return language.text("L’intervalle doit être compris entre 1 et 120 mois.", "The interval must be 1–120 months.", "يجب أن يكون الفاصل بين شهر و120 شهرًا.")
+        }
+        return language.text("Vérifiez le kilométrage et les valeurs saisies.", "Check mileage and the entered values.", "تحقق من المسافة والقيم المدخلة.")
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -45,7 +62,7 @@ struct VehicleFormSheet: View {
                 Picker(store.state.language.text("Carburant", "Fuel", "الوقود"), selection: $fuel) {
                     ForEach(FuelType.allCases) { Text($0.label(in: store.state.language)).tag($0) }
                 }
-                if inputError || store.error == "invalid" { Text(store.state.language.text("Vérifiez les champs saisis.", "Check the entered fields.", "تحقق من الحقول المدخلة.")).foregroundColor(.red) }
+                if inputError || store.error == "invalid" { Text(validationHint).foregroundColor(.red) }
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(existing == nil ? store.state.language.text("Ajouter un véhicule", "Add vehicle", "إضافة سيارة") :
@@ -105,6 +122,14 @@ struct RecordFormSheet: View {
     @State private var inputError = false
     @FocusState private var focus: FormField?
 
+    private var validationHint: String {
+        let language = store.state.language
+        if !cost.isEmpty && (InputNumber.decimal(cost) ?? -1) < 0 {
+            return language.text("Saisissez un coût valide et positif.", "Enter a valid nonnegative cost.", "أدخل تكلفة صحيحة غير سالبة.")
+        }
+        return language.text("Vérifiez le kilométrage et l’ordre des dates de service.", "Check mileage and service date order.", "تحقق من المسافة وترتيب تواريخ الخدمات.")
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -120,7 +145,7 @@ struct RecordFormSheet: View {
                 TextField(store.state.language.text("Garage", "Garage", "الورشة"), text: $garage).formFocus(.garage, focus: $focus, next: .notes)
                 TextField(store.state.language.text("Notes", "Notes", "ملاحظات"), text: $notes, axis: .vertical).formFocus(.notes, focus: $focus)
                 Toggle(store.state.language.text("Filtre remplacé", "Filter replaced", "تم تغيير الفلتر"), isOn: $filterReplaced)
-                if inputError || store.error == "invalid" { Text(store.state.language.text("Vérifiez les champs saisis.", "Check the entered fields.", "تحقق من الحقول المدخلة.")).foregroundColor(.red) }
+                if inputError || store.error == "invalid" { Text(validationHint).foregroundColor(.red) }
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(store.state.language.text("Ajouter une vidange", "Log oil change", "تسجيل تغيير الزيت"))

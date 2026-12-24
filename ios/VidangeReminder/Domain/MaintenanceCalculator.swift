@@ -49,11 +49,14 @@ enum MaintenanceCalculator {
     static func monthlyCosts(records: [MaintenanceRecord], now: Date = Date()) -> [MonthlyCost] {
         let calendar = Self.calendar
         let current = calendar.dateInterval(of: .month, for: now)?.start ?? now
+        var totals: [Date: Double] = [:]
+        for record in records {
+            guard let cost = record.cost, let month = calendar.dateInterval(of: .month, for: record.date)?.start else { continue }
+            totals[month, default: 0] += cost
+        }
         return (0..<6).reversed().compactMap { offset in
             guard let month = calendar.date(byAdding: .month, value: -offset, to: current) else { return nil }
-            let amount = records.filter { calendar.isDate($0.date, equalTo: month, toGranularity: .month) }
-                .compactMap(\.cost).reduce(0, +)
-            return MonthlyCost(month: month, amount: amount)
+            return MonthlyCost(month: month, amount: totals[month, default: 0])
         }
     }
     // Use Gregorian calendar days, matching Android's LocalDate calculations.
@@ -193,8 +196,14 @@ enum LocalReminderPlanner {
                 add(.overdue, atNine(overdue))
             }
         }
-        return Array(plans.sorted {
-            $0.fireDate == $1.fireDate ? $0.key < $1.key : $0.fireDate < $1.fireDate
-        }.prefix(limit))
+        func ordered(_ lhs: LocalReminderPlan, _ rhs: LocalReminderPlan) -> Bool {
+            lhs.fireDate == rhs.fireDate ? lhs.key < rhs.key : lhs.fireDate < rhs.fireDate
+        }
+        let sorted = plans.sorted(by: ordered)
+        guard sorted.count > limit else { return sorted }
+        var vehicles = Set<String>()
+        let first = Array(sorted.filter { vehicles.insert($0.vehicleId).inserted }.prefix(limit))
+        let reserved = Set(first.map(\.key))
+        return (first + sorted.filter { !reserved.contains($0.key) }.prefix(limit - first.count)).sorted(by: ordered)
     }
 }

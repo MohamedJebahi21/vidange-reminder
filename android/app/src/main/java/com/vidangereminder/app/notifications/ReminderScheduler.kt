@@ -12,6 +12,21 @@ import com.vidangereminder.app.domain.ReminderPlanner
 import com.vidangereminder.app.model.AppState
 
 object ReminderScheduler {
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    fun requestReconcile(context: Context, repository: AppRepository) {
+        val app = context.applicationContext
+        worker.execute {
+            try {
+                synchronized(AppRepository.lock) {
+                    reconcile(app, repository.loadState(), repository)
+                }
+            } catch (error: Exception) {
+                android.util.Log.e("VidangeReminder", "Could not refresh reminders", error)
+            }
+        }
+    }
+
     const val EXTRA_KEY = "reminder_key"
     const val EXTRA_NOTIFICATION_ID = "notification_id"
     const val EXTRA_TITLE = "title"

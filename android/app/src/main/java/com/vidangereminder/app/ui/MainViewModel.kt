@@ -105,7 +105,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (sessionStore.load() != null) com.vidangereminder.app.data.CloudRuntime.schedule(getApplication())
             _state.value = next
             _error.value = null
-            ReminderScheduler.reconcile(getApplication(), next, repository)
+            ReminderScheduler.requestReconcile(getApplication(), repository)
             syncNow()
             true
         } catch (error: IllegalArgumentException) {
@@ -125,7 +125,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val restored = repository.recoverFromBackup(text)
         _state.value = restored
         _error.value = null
-        ReminderScheduler.reconcile(getApplication(), restored, repository)
+        ReminderScheduler.requestReconcile(getApplication(), repository)
         true
     }.getOrDefault(false)
 
@@ -136,7 +136,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun reconcileReminders() {
-        ReminderScheduler.reconcile(getApplication(), _state.value, repository)
+        ReminderScheduler.requestReconcile(getApplication(), repository)
     }
 
     fun selectVehicle(id: String) {

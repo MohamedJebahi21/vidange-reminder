@@ -255,7 +255,6 @@ struct VehiclesView: View {
             }
             .navigationTitle(store.state.language == .en ? "Vehicles" : (store.state.language == .ar ? "السيارات" : "Véhicules"))
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) {
-                if store.state.vehicles.contains(where: { $0.fuel != .electric }) {
                 Button(action: onAdd) { Image(systemName: "plus") }
                     .accessibilityLabel(store.state.language.text("Ajouter un véhicule", "Add vehicle", "إضافة سيارة"))
             } }
@@ -314,8 +313,9 @@ struct HistoryView: View {
             }
             .navigationTitle(store.state.language == .en ? "History" : (store.state.language == .ar ? "السجل" : "Historique"))
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) {
-                Button(action: onAdd) { Image(systemName: "plus") }
-                    .accessibilityLabel(store.state.language.text("Ajouter une vidange", "Log oil change", "تسجيل تغيير الزيت"))
+                if store.state.vehicles.contains(where: { $0.fuel != .electric }) {
+                    Button(action: onAdd) { Image(systemName: "plus") }
+                        .accessibilityLabel(store.state.language.text("Ajouter une vidange", "Log oil change", "تسجيل تغيير الزيت"))
                 }
             } }
             .alert(store.state.language.text("Supprimer la vidange ?", "Delete record?", "حذف السجل؟"), isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {

@@ -132,11 +132,8 @@ object ReminderPlanner {
             val tomorrowMillis = toMillis(today.plusDays(1))
             if (state.reminders.mileagePrompts) {
                 var monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-                if (today.dayOfWeek != java.time.DayOfWeek.MONDAY) monday = monday.plusWeeks(1)
-                repeat(4) { week ->
-                    val day = monday.plusWeeks(week.toLong())
-                    add(ReminderKind.MILEAGE_CHECK, toMillis(day), day.toEpochDay().toInt())
-                }
+                if (toMillis(monday) <= nowMillis) monday = monday.plusWeeks(1)
+                add(ReminderKind.MILEAGE_CHECK, toMillis(monday), monday.toEpochDay().toInt())
             }
             val dateOverdue = summary.nextDate.plusDays(1)
             val dateOverdueMillis = toMillis(dateOverdue)
@@ -170,8 +167,13 @@ object ReminderPlanner {
             }
         }
 
-        return plans
-            .sortedWith(compareBy<PlannedReminder> { it.triggerAtMillis }.thenBy { it.id })
-            .take(MAX_PENDING_ALARMS)
+        val order = compareBy<PlannedReminder> { it.triggerAtMillis }.thenBy { it.id }
+        val sorted = plans.sortedWith(order)
+        if (sorted.size <= MAX_PENDING_ALARMS) return sorted
+        // Give each vehicle its earliest reminder before filling remaining slots.
+        val firstPerVehicle = sorted.distinctBy { it.vehicleId }.take(MAX_PENDING_ALARMS)
+        val reserved = firstPerVehicle.mapTo(mutableSetOf()) { it.key }
+        return (firstPerVehicle + sorted.filterNot { it.key in reserved }
+            .take(MAX_PENDING_ALARMS - firstPerVehicle.size)).sortedWith(order)
     }
 }

@@ -50,7 +50,7 @@ class MaintenanceLogicTest {
             reminders = com.vidangereminder.app.model.ReminderSettings(mileagePrompts = true))
         val now = java.time.Instant.parse("2026-01-05T08:00:00Z").toEpochMilli()
         val plans = ReminderPlanner.planReminders(state, now, ZoneId.of("UTC"))
-        assertEquals(4, plans.count { it.kind == ReminderKind.MILEAGE_CHECK })
+        assertEquals(1, plans.count { it.kind == ReminderKind.MILEAGE_CHECK })
         assertTrue(ReminderPlanner.planReminders(state.copy(disabledReminderVehicleIds = setOf("v")), now, ZoneId.of("UTC")).isEmpty())
     }
 
@@ -149,5 +149,14 @@ class MaintenanceLogicTest {
     fun validation_rejectsMileageRollbackWithoutCorrection() {
         val vehicle = Vehicle(id = "v", name = "Car", brand = "A", model = "B", year = "2024", currentMileage = 1000)
         Validation.vehicle(vehicle.copy(currentMileage = 900), vehicle)
+    }
+
+    @Test fun plannerReservesNextReminderForEachVehicleWhenCapped() {
+        val vehicles = (1..30).map { Vehicle(id = "v$it", name = "Car $it", brand = "A", model = "B",
+            year = "2024", createdAt = "2026-01-01") }
+        val now = java.time.Instant.parse("2026-01-05T08:00:00Z").toEpochMilli()
+        val plans = ReminderPlanner.planReminders(AppState(vehicles = vehicles), now, ZoneId.of("UTC"))
+        assertEquals(60, plans.size)
+        assertEquals(30, plans.map { it.vehicleId }.distinct().size)
     }
 }

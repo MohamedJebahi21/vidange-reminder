@@ -350,6 +350,11 @@ internal fun RemindersScreen(
             }
         }
 
+        Text(when (state.language) {
+            AppLanguage.FR -> "Jusqu’à 60 rappels sont planifiés. Les véhicules les plus proches de leur échéance sont prioritaires."
+            AppLanguage.EN -> "Up to 60 reminders are scheduled. Each vehicle’s next reminder is prioritized."
+            AppLanguage.AR -> "تتم جدولة ما يصل إلى 60 تذكيرًا مع إعطاء الأولوية للتذكير التالي لكل سيارة."
+        }, color = palette.textMuted)
         Surface(color = palette.panel, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, palette.border)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

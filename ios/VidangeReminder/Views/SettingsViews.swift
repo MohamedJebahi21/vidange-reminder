@@ -77,6 +77,10 @@ struct SettingsView: View {
                     NavigationLink { StatisticsView() } label: {
                         Label(store.state.language == .en ? "Statistics" : (store.state.language == .ar ? "الإحصائيات" : "Statistiques"), systemImage: "chart.bar.fill")
                     }
+                    Text(store.state.language.text("Jusqu’à 60 rappels sont planifiés. Le prochain rappel de chaque véhicule est prioritaire.",
+                        "Up to 60 reminders are scheduled. Each vehicle’s next reminder is prioritized.",
+                        "تتم جدولة ما يصل إلى 60 تذكيرًا مع إعطاء الأولوية للتذكير التالي لكل سيارة."))
+                        .font(.footnote).foregroundColor(.secondary)
                     Toggle(store.state.language.text("Notifications locales", "Local notifications", "الإشعارات المحلية"), isOn: store.binding(\.reminders.localEnabled))
                     Toggle(store.state.language.text("Rappel hebdomadaire du kilométrage", "Weekly mileage prompt", "تذكير أسبوعي بالمسافة"),
                            isOn: Binding(get: { store.state.reminders.mileagePrompts ?? false },

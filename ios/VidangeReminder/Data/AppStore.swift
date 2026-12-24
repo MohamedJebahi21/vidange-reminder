@@ -88,10 +88,11 @@ final class AppStore: ObservableObject {
     }
 
     func applyCloud(_ value: AppState) throws {
-        guard Set(value.vehicles.map(\.id)).count == value.vehicles.count,
+        let vehiclesById = Dictionary(value.vehicles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        guard vehiclesById.count == value.vehicles.count,
               Set(value.records.map(\.id)).count == value.records.count,
               value.vehicles.allSatisfy({ !$0.id.isEmpty && !$0.name.isEmpty && $0.initialMileage >= 0 && $0.currentMileage >= 0 && $0.currentMileage <= 10_000_000 && $0.kmInterval >= 500 && $0.kmInterval <= 100_000 && $0.monthInterval >= 1 && $0.monthInterval <= 120 }),
-              value.records.allSatisfy({ r in value.vehicles.contains(where: { $0.id == r.vehicleId }) && r.mileage >= 0 && r.mileage <= 10_000_000 && (r.cost == nil || (r.cost!.isFinite && r.cost! >= 0 && r.cost! <= 9_999_999.99)) }),
+              value.records.allSatisfy({ r in vehiclesById[r.vehicleId] != nil && r.mileage >= 0 && r.mileage <= 10_000_000 && (r.cost == nil || (r.cost!.isFinite && r.cost! >= 0 && r.cost! <= 9_999_999.99)) }),
               (0...100_000).contains(value.reminders.kmFirst) && (0...value.reminders.kmFirst).contains(value.reminders.kmSecond) && (0...365).contains(value.reminders.daysBefore),
               ["TND", "EUR", "USD"].contains(value.currency)
         else { throw CloudError.invalid("Invalid cloud data was rejected. Device data is unchanged.") }
@@ -148,7 +149,8 @@ final class AppStore: ObservableObject {
     private func validBackup(_ value: AppState) -> Bool {
         let calendar = MaintenanceCalculator.calendar
         let today = calendar.startOfDay(for: Date())
-        guard Set(value.vehicles.map(\.id)).count == value.vehicles.count,
+        let vehiclesById = Dictionary(value.vehicles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        guard vehiclesById.count == value.vehicles.count,
               Set(value.records.map(\.id)).count == value.records.count,
               value.vehicles.allSatisfy({ v in
                   !v.id.isEmpty && !v.name.isEmpty && !v.brand.isEmpty && !v.model.isEmpty &&
@@ -159,17 +161,21 @@ final class AppStore: ObservableObject {
               (0...value.reminders.kmFirst).contains(value.reminders.kmSecond),
               (0...365).contains(value.reminders.daysBefore),
               ["TND", "EUR", "USD"].contains(value.currency) else { return false }
-        return value.records.allSatisfy { r in
-            let day = calendar.startOfDay(for: r.date)
-            return !r.id.isEmpty && value.vehicles.contains(where: { $0.id == r.vehicleId && $0.fuel != .electric }) &&
-                (0...10_000_000).contains(r.mileage) && day <= today &&
-                (r.cost == nil || (r.cost!.isFinite && (0...9_999_999.999).contains(r.cost!))) &&
-                !value.records.contains(where: { other in
-                    guard other.vehicleId == r.vehicleId && other.id != r.id else { return false }
-                    let otherDay = calendar.startOfDay(for: other.date)
-                    return (otherDay < day && other.mileage > r.mileage) || (otherDay > day && other.mileage < r.mileage)
-                })
+        guard value.records.allSatisfy({ r in
+            !r.id.isEmpty && vehiclesById[r.vehicleId]?.fuel != nil && vehiclesById[r.vehicleId]?.fuel != .electric &&
+                (0...10_000_000).contains(r.mileage) && calendar.startOfDay(for: r.date) <= today &&
+                (r.cost == nil || (r.cost!.isFinite && (0...9_999_999.999).contains(r.cost!)))
+        }) else { return false }
+        for records in Dictionary(grouping: value.records, by: \.vehicleId).values {
+            let days = Dictionary(grouping: records) { calendar.startOfDay(for: $0.date) }
+            var previousMax = -1
+            for day in days.keys.sorted() {
+                guard let entries = days[day], let minimum = entries.map(\.mileage).min(),
+                      let maximum = entries.map(\.mileage).max(), minimum >= previousMax else { return false }
+                previousMax = max(previousMax, maximum)
+            }
         }
+        return true
     }
 
     func upsertVehicle(_ vehicle: Vehicle, correction: Bool = false) -> Bool {

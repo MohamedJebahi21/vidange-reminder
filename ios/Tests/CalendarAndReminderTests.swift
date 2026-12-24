@@ -60,4 +60,16 @@ final class CalendarAndReminderTests: XCTestCase {
         state.disabledReminderVehicleIds = ["v"]
         XCTAssertTrue(LocalReminderPlanner.plan(state: state, now: now).isEmpty)
     }
+
+    func testPlannerReservesNextReminderForEachVehicleWhenCapped() throws {
+        var state = AppState()
+        let now = try CloudMapping.parseDay("2026-01-05")
+        state.vehicles = (1...30).map { index in
+            Vehicle(id: "v\(index)", name: "Car \(index)", brand: "A", model: "B",
+                    year: "2024", createdAt: now)
+        }
+        let plans = LocalReminderPlanner.plan(state: state, now: now)
+        XCTAssertEqual(plans.count, 60)
+        XCTAssertEqual(Set(plans.map(\.vehicleId)).count, 30)
+    }
 }
