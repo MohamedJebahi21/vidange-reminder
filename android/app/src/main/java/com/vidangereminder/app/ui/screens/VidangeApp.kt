@@ -343,6 +343,7 @@ fun VidangeApp(viewModel: MainViewModel) {
                         initial = editingVehicle,
                         language = state.language,
                         copy = copy,
+                        error = error,
                         onCancel = { activeSheet = null },
                         onSave = {
                             if (viewModel.upsertVehicle(it)) activeSheet = null
@@ -355,6 +356,7 @@ fun VidangeApp(viewModel: MainViewModel) {
                             initial = editingRecord,
                             language = state.language,
                             copy = copy,
+                            error = error,
                             onCancel = { activeSheet = null },
                             onSave = {
                                 if (viewModel.upsertRecord(it)) activeSheet = null

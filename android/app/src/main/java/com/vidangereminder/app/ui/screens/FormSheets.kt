@@ -38,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -103,6 +105,7 @@ internal fun VehicleFormSheet(
     initial: Vehicle?,
     language: AppLanguage,
     copy: AppCopy,
+    error: String?,
     onCancel: () -> Unit,
     onSave: (Vehicle) -> Unit,
 ) {
@@ -118,8 +121,25 @@ internal fun VehicleFormSheet(
     var oilType by remember { mutableStateOf(initial?.oilType ?: "") }
     var fuel by remember { mutableStateOf(initial?.fuel ?: FuelType.PETROL) }
     var inputError by remember { mutableStateOf(false) }
+    val brandFocus = remember { FocusRequester() }
+    val modelFocus = remember { FocusRequester() }
+    val yearFocus = remember { FocusRequester() }
+    val mileageFocus = remember { FocusRequester() }
+    val intervalFocus = remember { FocusRequester() }
+    val monthsFocus = remember { FocusRequester() }
     val scroll = rememberScrollState()
-    LaunchedEffect(inputError) { if (inputError) scroll.animateScrollTo(0) }
+    LaunchedEffect(inputError, error) {
+        when {
+            inputError && mileage.toIntOrNull() == null -> mileageFocus.requestFocus()
+            inputError && kmInterval.toIntOrNull() == null -> intervalFocus.requestFocus()
+            inputError && monthInterval.toIntOrNull() == null -> monthsFocus.requestFocus()
+            error == "required" && brand.isBlank() -> brandFocus.requestFocus()
+            error == "required" -> modelFocus.requestFocus()
+            error == "year" -> yearFocus.requestFocus()
+            error in listOf("mileage", "correction", "recordMileage") -> mileageFocus.requestFocus()
+            error == "interval" -> intervalFocus.requestFocus()
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(scroll).padding(20.dp),
@@ -129,16 +149,16 @@ internal fun VehicleFormSheet(
         if (inputError) Text(copy.invalidInput, color = palette.danger)
         FormTextField(value = name, onValueChange = { name = it }, label = { Text(copy.vehicleName) }, modifier = Modifier.fillMaxWidth())
         FormPair(
-            first = { FormTextField(value = brand, onValueChange = { brand = it }, label = { Text(copy.brand) }, modifier = it) },
-            second = { FormTextField(value = model, onValueChange = { model = it }, label = { Text(copy.model) }, modifier = it) },
+            first = { FormTextField(value = brand, onValueChange = { brand = it }, label = { Text(copy.brand) }, modifier = it.focusRequester(brandFocus)) },
+            second = { FormTextField(value = model, onValueChange = { model = it }, label = { Text(copy.model) }, modifier = it.focusRequester(modelFocus)) },
         )
         FormPair(
-            first = { FormTextField(value = year, onValueChange = { year = it.filter(Char::isDigit).take(4) }, label = { Text(copy.year) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = it) },
-            second = { FormTextField(value = mileage, onValueChange = { mileage = it.filter(Char::isDigit) }, label = { Text(copy.current) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = it) },
+            first = { FormTextField(value = year, onValueChange = { year = it.filter(Char::isDigit).take(4) }, label = { Text(copy.year) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = it.focusRequester(yearFocus)) },
+            second = { FormTextField(value = mileage, onValueChange = { mileage = it.filter(Char::isDigit) }, label = { Text(copy.current) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = it.focusRequester(mileageFocus)) },
         )
         FormPair(
-            first = { FormTextField(value = kmInterval, onValueChange = { kmInterval = it.filter(Char::isDigit) }, label = { Text(copy.intervalKm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = it) },
-            second = { FormTextField(value = monthInterval, onValueChange = { monthInterval = it.filter(Char::isDigit) }, label = { Text(copy.intervalMonths) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = it) },
+            first = { FormTextField(value = kmInterval, onValueChange = { kmInterval = it.filter(Char::isDigit) }, label = { Text(copy.intervalKm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = it.focusRequester(intervalFocus)) },
+            second = { FormTextField(value = monthInterval, onValueChange = { monthInterval = it.filter(Char::isDigit) }, label = { Text(copy.intervalMonths) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = it.focusRequester(monthsFocus)) },
         )
         FormTextField(value = registration, onValueChange = { registration = it }, label = { Text(copy.registration) }, modifier = Modifier.fillMaxWidth())
         FormTextField(value = oilType, onValueChange = { oilType = it }, label = { Text(copy.oilType) }, modifier = Modifier.fillMaxWidth(), last = true)
@@ -190,6 +210,7 @@ internal fun RecordFormSheet(
     initial: MaintenanceRecord?,
     language: AppLanguage,
     copy: AppCopy,
+    error: String?,
     onCancel: () -> Unit,
     onSave: (MaintenanceRecord) -> Unit,
 ) {
@@ -205,8 +226,17 @@ internal fun RecordFormSheet(
     var oilType by remember { mutableStateOf(initial?.oilType ?: "") }
     var showDatePicker by remember { mutableStateOf(false) }
     var inputError by remember { mutableStateOf(false) }
+    val mileageFocus = remember { FocusRequester() }
+    val costFocus = remember { FocusRequester() }
     val scroll = rememberScrollState()
-    LaunchedEffect(inputError) { if (inputError) scroll.animateScrollTo(0) }
+    LaunchedEffect(inputError, error) {
+        when {
+            inputError && mileage.toIntOrNull() == null -> mileageFocus.requestFocus()
+            inputError || error == "cost" -> costFocus.requestFocus()
+            error in listOf("mileage", "chronology") -> mileageFocus.requestFocus()
+            error in listOf("date", "future") -> scroll.animateScrollTo(0)
+        }
+    }
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = runCatching {
             LocalDate.parse(date).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -224,14 +254,14 @@ internal fun RecordFormSheet(
             val displayDate = runCatching { formatDate(LocalDate.parse(date), language) }.getOrDefault(date)
             Text("${copy.date} · $displayDate")
         }
-        FormTextField(value = mileage, onValueChange = { mileage = it.filter(Char::isDigit) }, label = { Text(copy.current) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        FormTextField(value = mileage, onValueChange = { mileage = it.filter(Char::isDigit) }, label = { Text(copy.current) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().focusRequester(mileageFocus))
         FormPair(
             first = { FormTextField(value = oilBrand, onValueChange = { oilBrand = it }, label = { Text(copy.oilBrand) }, modifier = it) },
             second = { FormTextField(value = viscosity, onValueChange = { viscosity = it }, label = { Text(copy.viscosity) }, modifier = it) },
         )
         FormTextField(value = oilType, onValueChange = { oilType = it }, label = { Text(copy.oilType) }, modifier = Modifier.fillMaxWidth())
         FormPair(
-            first = { FormTextField(value = cost, onValueChange = { cost = it }, label = { Text(copy.cost) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = it) },
+            first = { FormTextField(value = cost, onValueChange = { cost = it }, label = { Text(copy.cost) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = it.focusRequester(costFocus)) },
             second = { FormTextField(value = garage, onValueChange = { garage = it }, label = { Text(copy.garage) }, modifier = it) },
         )
         FormTextField(value = notes, onValueChange = { notes = it }, label = { Text(copy.notes) }, modifier = Modifier.fillMaxWidth(), multiline = true)

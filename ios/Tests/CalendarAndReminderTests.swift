@@ -72,4 +72,28 @@ final class CalendarAndReminderTests: XCTestCase {
         XCTAssertEqual(plans.count, 60)
         XCTAssertEqual(Set(plans.map(\.vehicleId)).count, 30)
     }
+    func testRepresentativeAndLargeFleetPlanning() throws {
+        let now = try CloudMapping.parseDay("2026-01-01")
+        let created = try CloudMapping.parseDay("2024-01-01")
+        for count in [10, 100, 1000] {
+            var state = AppState()
+            state.vehicles = (0..<count).map { index in
+                Vehicle(id: "v\(index)", name: "Car \(index)", brand: "A", model: "B",
+                        year: "2024", createdAt: created)
+            }
+            state.records = state.vehicles.flatMap { vehicle in
+                (0..<10).map { index in
+                    MaintenanceRecord(id: "\(vehicle.id)-r\(index)", vehicleId: vehicle.id,
+                        date: MaintenanceCalculator.calendar.date(byAdding: .day, value: index, to: created)!,
+                        mileage: index * 1000, cost: 10)
+                }
+            }
+            let start = Date()
+            XCTAssertEqual(MaintenanceCalculator.serviceQueue(state: state, now: now).count, count)
+            XCTAssertEqual(MaintenanceCalculator.vehicleCosts(state: state).count, count)
+            XCTAssertLessThanOrEqual(LocalReminderPlanner.plan(state: state, now: now).count, 60)
+            print("Fleet scale: \(count) vehicles, \(state.records.count) records, \(Date().timeIntervalSince(start)) s")
+        }
+    }
+
 }

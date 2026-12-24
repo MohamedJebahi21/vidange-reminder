@@ -30,6 +30,16 @@ struct VehicleFormSheet: View {
     @State private var inputError = false
     @FocusState private var focus: FormField?
 
+    private var firstInvalidField: FormField {
+        if brand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .brand }
+        if model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .model }
+        if let y = InputNumber.integer(year), !(1900...(Calendar.current.component(.year, from: Date()) + 1)).contains(y) { return .year }
+        if InputNumber.integer(mileage) == nil || (InputNumber.integer(mileage) ?? -1) > 10_000_000 { return .mileage }
+        if let km = InputNumber.integer(kmInterval), !(500...100_000).contains(km) { return .kmInterval }
+        if let months = InputNumber.integer(monthInterval), !(1...120).contains(months) { return .monthInterval }
+        return .mileage
+    }
+
     private var validationHint: String {
         let language = store.state.language
         if brand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -77,7 +87,11 @@ struct VehicleFormSheet: View {
                     Button(store.state.language.text("Enregistrer", "Save", "حفظ")) {
                         guard let m = InputNumber.integer(mileage), let modelYear = InputNumber.integer(year),
                               let km = InputNumber.integer(kmInterval),
-                              let months = InputNumber.integer(monthInterval) else { inputError = true; return }
+                              let months = InputNumber.integer(monthInterval) else {
+                            inputError = true
+                            focus = InputNumber.integer(year) == nil ? .year : (InputNumber.integer(mileage) == nil ? .mileage : (InputNumber.integer(kmInterval) == nil ? .kmInterval : .monthInterval))
+                            return
+                        }
                         let v = Vehicle(
                             id: existing?.id ?? "veh_\(UUID().uuidString)",
                             name: name.isEmpty ? "\(brand) \(model)".trimmingCharacters(in: .whitespaces) : name,
@@ -91,7 +105,7 @@ struct VehicleFormSheet: View {
                             oilType: oilType,
                             createdAt: existing?.createdAt ?? Date()
                         )
-                        if store.upsertVehicle(v) { dismiss() }
+                        if store.upsertVehicle(v) { dismiss() } else if store.error == "invalid" { focus = firstInvalidField }
                     }
                 }
             }
@@ -159,7 +173,11 @@ struct RecordFormSheet: View {
                     Button(store.state.language.text("Enregistrer", "Save", "حفظ")) {
                         guard let distance = InputNumber.integer(mileage),
                               cost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || InputNumber.decimal(cost) != nil
-                        else { inputError = true; return }
+                        else {
+                            inputError = true
+                            focus = InputNumber.integer(mileage) == nil ? .mileage : .cost
+                            return
+                        }
                         let r = MaintenanceRecord(
                             id: existing?.id ?? "rec_\(UUID().uuidString)",
                             vehicleId: vehicle.id,
@@ -173,7 +191,9 @@ struct RecordFormSheet: View {
                             garage: garage,
                             notes: notes
                         )
-                        if store.upsertRecord(r) { dismiss() }
+                        if store.upsertRecord(r) { dismiss() } else if store.error == "invalid" {
+                            focus = (InputNumber.decimal(cost) ?? 0) < 0 ? .cost : .mileage
+                        }
                     }
                 }
             }
@@ -215,7 +235,7 @@ struct MileageSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button(store.state.language.text("Annuler", "Cancel", "إلغاء")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(store.state.language.text("Enregistrer", "Save", "حفظ")) {
-                        guard let mileage = InputNumber.integer(value) else { inputError = true; return }
+                        guard let mileage = InputNumber.integer(value) else { inputError = true; focus = .mileage; return }
                         if store.updateMileage(vehicleId: vehicle.id, mileage: mileage, correction: correctionRequested) { dismiss() }
                     }
                 }

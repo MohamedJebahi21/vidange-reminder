@@ -1,6 +1,6 @@
 # Implementation checklist
 
-Based on [the application audit](docs/APPLICATION-AUDIT.md). Checked items indicate source implementation. iOS changes still require a macOS build and device verification.
+Historical implementation plan. Current work is tracked in [the enhancement checklist](docs/ENHANCEMENT-CHECKLIST.md). Based on [the application audit](docs/APPLICATION-AUDIT.md). Checked items indicate source implementation. iOS changes still require a macOS build and device verification.
 
 ## Core fixes
 
@@ -42,4 +42,4 @@ Based on [the application audit](docs/APPLICATION-AUDIT.md). Checked items indic
 - [ ] Verify deployed cloud behavior in a disposable test project.
 - [ ] Publish a production-signed Android release using the owner's established distribution process.
 
-Reminder preferences for individual vehicles and weekly prompts are device-local. iOS uses a repeating weekly notification. Android schedules the next four weekly prompts and replenishes them when a reminder is delivered or the app opens. Both platforms enforce the 60-notification limit.
+Reminder preferences for individual vehicles and weekly prompts now synchronize through cloud settings. iOS uses a repeating weekly notification. Android schedules the next weekly prompt and replenishes it when a reminder is delivered or the app opens. Both platforms enforce the 60-notification limit.

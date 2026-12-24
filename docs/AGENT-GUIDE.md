@@ -1,6 +1,6 @@
 # Agent engineering guide
 
-Read `AGENTS.md` for mandatory project rules, `docs/APPLICATION-AUDIT.md` for the original findings and `IMPLEMENTATION-PLAN.md` for implementation status and verification limits.
+Read `AGENTS.md` for mandatory project rules, `docs/APPLICATION-AUDIT.md` for the original findings and [the enhancement checklist](ENHANCEMENT-CHECKLIST.md) for current implementation status and verification limits.
 
 ## Product and ownership
 
@@ -39,7 +39,7 @@ The native palettes use slate surfaces, teal actions and blue highlights. Keep s
 From `android/` on Windows
 
 ```powershell
-.\gradlew.bat testDebugUnitTest assembleDebug
+.\gradlew.bat testDebugUnitTest assembleDebug lintDebug
 ```
 
 The project targets Android 8.0 and later. Local SDK paths and optional cloud configuration are machine-specific. Test reminders on real devices as well as the JVM suite. Android uses inexact alarms and may delay delivery under system restrictions.
@@ -69,4 +69,6 @@ Before a production release, verify both platform builds, complete device accept
 
 ## Handoff
 
-Record the changed files, test commands and results, unverified platform checks, and any remaining release blockers. Use `docs/APPLICATION-AUDIT.md` as the current findings list. `TODO.md` contains historical migration notes.
+Record the changed files, test commands and results, unverified platform checks, and any remaining release blockers. Use [the enhancement checklist](ENHANCEMENT-CHECKLIST.md) for current status. The audit and migration notes retain historical context.
+
+Reminder planning prioritizes the next request per vehicle within the 60-request cap. Weekly prompts and per-vehicle reminder settings synchronize with cloud settings. Android alarms are inexact and iOS delivery is controlled by the system.

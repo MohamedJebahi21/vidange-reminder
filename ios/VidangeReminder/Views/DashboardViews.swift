@@ -290,19 +290,17 @@ struct HistoryView: View {
                 }
                 ForEach(store.state.records.sorted(by: { $0.date > $1.date })) { record in
                     Button { onEdit(record) } label: {
-                    HStack {
-                        VStack(alignment: .leading) {
+                        VStack(alignment: .leading, spacing: 6) {
                             Text(record.date.formatted(date: .abbreviated, time: .omitted)).font(.headline)
                             Text("\(store.state.vehicles.first(where: { $0.id == record.vehicleId })?.name ?? "—") · \(record.mileage.formatted()) km \(record.garage.isEmpty ? "" : "· \(record.garage)")")
                                 .font(.caption)
                                 .foregroundColor(.vrMuted)
+                            if let cost = record.cost {
+                                Text("\(cost.formatted()) \(store.state.currency)").bold().foregroundColor(.vrAccent)
+                            }
                         }
-                        Spacer()
-                        if let cost = record.cost {
-                            Text("\(cost.formatted()) \(store.state.currency)").bold().foregroundColor(.vrAccent)
-                        }
-                    }
-                    .contentShape(Rectangle())
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

@@ -1,12 +1,14 @@
 # Application audit
 
+This report preserves the original source-review findings. For current implementation and verification status, see [enhancement checklist](ENHANCEMENT-CHECKLIST.md) and [fleet measurements](FLEET-MEASUREMENTS.md).
+
 ## Scope and outcome
 
 Source review of the native Android and iOS applications, local persistence, optional Supabase sync, notification planning, settings, visual hierarchy and delivery workflow. The phone was disconnected during this review. Device behavior and visual performance were not measured.
 
 The core maintenance calculations and offline-first structure are well separated. The highest-priority work is correcting multi-vehicle context, preserving reminder preferences through sync, and closing Android lint errors before release.
 
-## Verification
+## Original verification
 
 | Check | Result |
 | --- | --- |
@@ -101,4 +103,4 @@ These samples do not cover composited surfaces, focus indicators or all native c
 4. Measure long-history performance and improve recovery and backup previews.
 5. Verify live cloud sync in a test project, then prepare signed distribution.
 
-No application code was changed during this audit.
+The original audit made no application changes. Subsequent fixes and remaining external checks are tracked in the enhancement checklist.

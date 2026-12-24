@@ -23,13 +23,17 @@ object Validation {
     }
     fun record(r: MaintenanceRecord, state: AppState) {
         require(state.vehicles.any { it.id == r.vehicleId && it.fuel != FuelType.ELECTRIC }) { "vehicle" }
+        val date = recordFields(r)
+        val others = state.records.filter { it.vehicleId == r.vehicleId && it.id != r.id }
+        require(others.none { LocalDate.parse(it.date).isBefore(date) && it.mileage > r.mileage } &&
+            others.none { LocalDate.parse(it.date).isAfter(date) && it.mileage < r.mileage }) { "chronology" }
+    }
+    private fun recordFields(r: MaintenanceRecord): LocalDate {
         val date = date(r.date)
         require(r.mileage in 0..MAX_MILEAGE) { "mileage" }
         require(r.cost == null || (r.cost.isFinite() && r.cost in 0.0..9_999_999.999)) { "cost" }
         require(r.notes.length <= 4000 && r.garage.length <= 200 && r.oilBrand.length <= 100 && r.oilType.length <= 100 && r.viscosity.length <= 40) { "length" }
-        val others = state.records.filter { it.vehicleId == r.vehicleId && it.id != r.id }
-        require(others.none { LocalDate.parse(it.date).isBefore(date) && it.mileage > r.mileage } &&
-            others.none { LocalDate.parse(it.date).isAfter(date) && it.mileage < r.mileage }) { "chronology" }
+        return date
     }
     fun reminders(r: ReminderSettings) {
         require(r.kmFirst in 0..100_000 && r.kmSecond in 0..r.kmFirst && r.daysBefore in 0..365) { "thresholds" }
@@ -40,10 +44,10 @@ object Validation {
         require(s.vehicles.all { it.id.isNotBlank() } && s.records.all { it.id.isNotBlank() }) { "required" }
         s.vehicles.forEach { vehicle(it) }
         val vehicles = s.vehicles.associateBy { it.id }
-        val withoutRecords = s.copy(records = emptyList())
         s.records.forEach { r ->
-            require(vehicles[r.vehicleId]?.fuel != null) { "vehicle" }
-            record(r, withoutRecords)
+            val vehicle = vehicles[r.vehicleId]
+            require(vehicle != null && vehicle.fuel != FuelType.ELECTRIC) { "vehicle" }
+            recordFields(r)
         }
         s.records.groupBy { it.vehicleId }.values.forEach { records ->
             var previousMax = -1

@@ -112,19 +112,15 @@ internal fun HistoryScreen(
                 val veh = state.vehicles.find { it.id == rec.vehicleId }
                 Surface(color = palette.panel, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, palette.border)) {
                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column {
-                                Text(formatDate(MaintenanceCalculator.parseLocalDate(rec.date), state.language), color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Text("${veh?.name ?: "—"} · ${formatNum(rec.mileage, state.language)} ${copy.km}", color = palette.textMuted, fontSize = 13.sp)
+                        Text(formatDate(MaintenanceCalculator.parseLocalDate(rec.date), state.language), color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("${veh?.name ?: "—"} · ${formatNum(rec.mileage, state.language)} ${copy.km}", color = palette.textMuted, fontSize = 13.sp)
+                        Text(formatMoney(rec.cost, state.currency), color = palette.accent, fontWeight = FontWeight.Bold)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { onEdit(rec) }) {
+                                Icon(Icons.Rounded.Edit, contentDescription = copy.edit, tint = palette.textMuted)
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(formatMoney(rec.cost, state.currency), color = palette.accent, fontWeight = FontWeight.Bold)
-                                IconButton(onClick = { onEdit(rec) }) {
-                                    Icon(Icons.Rounded.Edit, contentDescription = copy.edit, tint = palette.textMuted)
-                                }
-                                IconButton(onClick = { pendingDelete = rec.id }) {
-                                    Icon(Icons.Rounded.Delete, contentDescription = copy.delete, tint = palette.danger)
-                                }
+                            IconButton(onClick = { pendingDelete = rec.id }) {
+                                Icon(Icons.Rounded.Delete, contentDescription = copy.delete, tint = palette.danger)
                             }
                         }
                         val meta = listOfNotNull(
