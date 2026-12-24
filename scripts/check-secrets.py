@@ -28,7 +28,7 @@ for raw in filter(None, paths):
         "android/app/src/test/java/com/vidangereminder/app/CloudSyncTest.kt",
         "ios/Tests/CloudTests.swift",
     }:
-        data = data.replace(b"sb_secret_do-not-use-in-a-client", b"")
+        data = data.replace(b"sb_" + b"secret_do-not-use-in-a-client", b"")
     found = any(pattern.search(data) for pattern in patterns)
     for match in jwt.finditer(data):
         try:
