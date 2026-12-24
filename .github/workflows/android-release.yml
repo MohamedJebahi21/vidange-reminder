@@ -38,7 +38,7 @@ jobs:
           export VIDANGE_KEYSTORE_PATH="$RUNNER_TEMP/vidange-release.jks"
           trap 'rm -f "$VIDANGE_KEYSTORE_PATH"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$VIDANGE_KEYSTORE_PATH"
-          bash ./gradlew testReleaseUnitTest assembleRelease signedReleaseBundle
+          bash ./gradlew testDebugUnitTest verifyReleaseSigning assembleRelease signedReleaseBundle
       - name: Publish release artifacts
         env:
           GH_TOKEN: ${{ github.token }}
