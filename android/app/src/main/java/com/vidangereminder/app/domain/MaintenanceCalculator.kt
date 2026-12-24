@@ -14,8 +14,10 @@ object MaintenanceCalculator {
     data class VehicleCosts(val vehicle: Vehicle, val services: Int, val total: Double)
 
     fun serviceQueue(state: com.vidangereminder.app.model.AppState, today: LocalDate = LocalDate.now()): List<Forecast> =
-        state.vehicles.filter { it.fuel != com.vidangereminder.app.model.FuelType.ELECTRIC }
-            .map { Forecast(it, getSummary(it, state.records, today, state.reminders.kmFirst, state.reminders.daysBefore)) }
+        state.records.groupBy { it.vehicleId }.let { recordsByVehicle ->
+            state.vehicles.filter { it.fuel != com.vidangereminder.app.model.FuelType.ELECTRIC }
+            .map { Forecast(it, getSummary(it, recordsByVehicle[it.id].orEmpty(), today, state.reminders.kmFirst, state.reminders.daysBefore)) }
+        }
             .sortedWith(compareBy<Forecast> {
                 when (it.summary.status) {
                     MaintenanceStatus.OVERDUE -> 0
@@ -25,10 +27,12 @@ object MaintenanceCalculator {
             }.thenBy { it.summary.remainingDays }.thenBy { it.summary.remainingKm }.thenBy { it.vehicle.id })
 
     fun vehicleCosts(state: com.vidangereminder.app.model.AppState): List<VehicleCosts> =
+        state.records.groupBy { it.vehicleId }.let { recordsByVehicle ->
         state.vehicles.mapNotNull { vehicle ->
-            val records = state.records.filter { it.vehicleId == vehicle.id }
+            val records = recordsByVehicle[vehicle.id].orEmpty()
             if (records.isEmpty()) null else VehicleCosts(vehicle, records.size, records.sumOf { it.cost ?: 0.0 })
         }.sortedWith(compareByDescending<VehicleCosts> { it.total }.thenBy { it.vehicle.id })
+        }
 
     data class MonthlyCost(val month: LocalDate, val amount: Double)
 

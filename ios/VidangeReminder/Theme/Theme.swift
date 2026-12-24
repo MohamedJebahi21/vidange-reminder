@@ -23,7 +23,7 @@ extension Color {
     static let vrHighlight = adaptive(dark: 0x91B9E8, light: 0x315EA8)
     static let vrWarning = adaptive(dark: 0xFFC178, light: 0x925000)
     static let vrDanger = adaptive(dark: 0xFF929C, light: 0xB4233C)
-    static let vrMuted = adaptive(dark: 0xAEC1C4, light: 0x50647A)
+    static let vrMuted = adaptive(dark: 0xAEC1C4, light: 0x4D6566)
     static let vrHeroStart = adaptive(dark: 0x22363C, light: 0xE4EFEB)
     static let vrHeroEnd = adaptive(dark: 0x192A30, light: 0xFFFFFF)
     static let vrBorder = adaptive(dark: 0x344B53, light: 0xCADAD5)

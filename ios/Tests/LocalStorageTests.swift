@@ -16,4 +16,15 @@ final class LocalStorageTests: XCTestCase {
         let data = try JSONEncoder().encode(state)
         XCTAssertEqual(try JSONDecoder().decode(AppState.self, from: data), state)
     }
+
+    func testCloudReminderPreferencesRoundTrip() throws {
+        var state = AppState()
+        state.vehicles = [Vehicle(id: "v1", name: "Car", brand: "A", model: "B", year: "2025")]
+        state.reminders.mileagePrompts = true
+        state.disabledReminderVehicleIds = ["v1"]
+        let rows = CloudMapping.rows(state, userId: "user")
+        let decoded = try CloudMapping.state(rows, fallback: AppState())
+        XCTAssertEqual(decoded.reminders.mileagePrompts, true)
+        XCTAssertEqual(decoded.disabledReminderVehicleIds, ["v1"])
+    }
 }

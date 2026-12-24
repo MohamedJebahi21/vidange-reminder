@@ -37,7 +37,14 @@ class ReminderReceiver : BroadcastReceiver() {
                         .setStyle(NotificationCompat.BigTextStyle().bigText(item.body))
                         .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
                         .setOnlyAlertOnce(true).setContentIntent(contentIntent).build()
-                    NotificationManagerCompat.from(context).notify(item.id, notification)
+                    if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                        androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
+                        android.content.pm.PackageManager.PERMISSION_GRANTED) return@synchronized
+                    try {
+                        NotificationManagerCompat.from(context).notify(item.id, notification)
+                    } catch (_: SecurityException) {
+                        return@synchronized
+                    }
                     repo.markDelivered(key)
                     ReminderScheduler.reconcile(context, state, repo)
                 }

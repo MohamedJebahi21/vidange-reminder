@@ -1,6 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import Charts
+import UserNotifications
+import UIKit
 
 struct BackupDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
@@ -17,12 +19,32 @@ struct BackupDocument: FileDocument {
 
 struct SettingsView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
+    @State private var pendingCurrency: String?
     @State private var document = BackupDocument()
     @State private var exporting = false
     @State private var importing = false
     @State private var pending: Data?
     @State private var showMerge = false
     @State private var message: String?
+
+    private var mergePreview: String {
+        guard let pending, let incoming = try? JSONDecoder().decode(AppState.self, from: pending) else {
+            return store.state.language.text("Fichier invalide.", "Invalid backup file.", "ملف النسخة غير صالح.")
+        }
+        let vehicles = Set(incoming.vehicles.map(\.id))
+        let records = Set(incoming.records.map(\.id))
+        let existingVehicles = Set(store.state.vehicles.map(\.id))
+        let existingRecords = Set(store.state.records.map(\.id))
+        let v = vehicles.subtracting(existingVehicles).count
+        let r = records.subtracting(existingRecords).count
+        let kept = vehicles.intersection(existingVehicles).count + records.intersection(existingRecords).count
+        return store.state.language.text("Nouveaux véhicules : \(v) · Vidanges : \(r) · Déjà présents : \(kept)",
+            "New vehicles: \(v) · New services: \(r) · Existing items kept: \(kept)",
+            "سيارات جديدة: \(v) · خدمات جديدة: \(r) · عناصر موجودة: \(kept)")
+    }
 
     var body: some View {
         NavigationStack {
@@ -43,7 +65,11 @@ struct SettingsView: View {
                     Picker(store.state.language.text("Langue", "Language", "اللغة"), selection: store.binding(\.language)) {
                         ForEach(AppLanguage.allCases) { Text($0.displayName).tag($0) }
                     }
-                    Picker(store.state.language.text("Devise", "Currency", "العملة"), selection: store.binding(\.currency)) {
+                    Picker(store.state.language.text("Devise", "Currency", "العملة"), selection: Binding(get: { store.state.currency }, set: { currency in
+                        if currency != store.state.currency && store.state.records.contains(where: { $0.cost != nil }) {
+                            pendingCurrency = currency
+                        } else { store.update { $0.currency = currency } }
+                    })) {
                         ForEach(["TND", "EUR", "USD"], id: \.self) { Text($0).tag($0) }
                     }
                 }
@@ -55,13 +81,37 @@ struct SettingsView: View {
                     Toggle(store.state.language.text("Rappel hebdomadaire du kilométrage", "Weekly mileage prompt", "تذكير أسبوعي بالمسافة"),
                            isOn: Binding(get: { store.state.reminders.mileagePrompts ?? false },
                                          set: { value in store.update { $0.reminders.mileagePrompts = value } }))
-                    Button(store.state.language.text("Autoriser les notifications", "Allow notifications", "السماح بالإشعارات")) {
-                        Task { if await NotificationManager.requestPermission() { NotificationManager.reconcile(state: store.state) } }
+                    if notificationStatus == .denied {
+                        Button(store.state.language.text("Ouvrir les réglages des notifications", "Open notification settings", "فتح إعدادات الإشعارات")) {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                        }
+                    } else if notificationStatus == .notDetermined {
+                        Button(store.state.language.text("Autoriser les notifications", "Allow notifications", "السماح بالإشعارات")) {
+                            Task {
+                                if await NotificationManager.requestPermission() { NotificationManager.reconcile(state: store.state) }
+                                notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                            }
+                        }
                     }
                     Stepper(store.state.language.text("Premier seuil : \(store.state.reminders.kmFirst) km", "First threshold: \(store.state.reminders.kmFirst) km", "الحد الأول: \(store.state.reminders.kmFirst) كم"), value: store.binding(\.reminders.kmFirst), in: 100...5000, step: 100)
                     Stepper(store.state.language.text("Deuxième seuil : \(store.state.reminders.kmSecond) km", "Second threshold: \(store.state.reminders.kmSecond) km", "الحد الثاني: \(store.state.reminders.kmSecond) كم"), value: store.binding(\.reminders.kmSecond), in: 100...5000, step: 100)
                     Stepper(store.state.language.text("Jours avant : \(store.state.reminders.daysBefore)", "Days before: \(store.state.reminders.daysBefore)", "أيام قبل الموعد: \(store.state.reminders.daysBefore)"), value: store.binding(\.reminders.daysBefore), in: 1...90)
                 }
+            }
+            .confirmationDialog(store.state.language.text("Changer la devise ?", "Change currency?", "تغيير العملة؟"),
+                                isPresented: Binding(get: { pendingCurrency != nil }, set: { if !$0 { pendingCurrency = nil } })) {
+                Button(store.state.language.text("Confirmer", "Confirm", "تأكيد")) {
+                    if let currency = pendingCurrency { store.update { $0.currency = currency } }
+                    pendingCurrency = nil
+                }
+                Button(store.state.language.text("Annuler", "Cancel", "إلغاء"), role: .cancel) { pendingCurrency = nil }
+            } message: {
+                Text(store.state.language.text("Les montants existants seront affichés dans la nouvelle devise sans conversion.",
+                    "Existing amounts will be displayed in the new currency without conversion.", "ستعرض المبالغ الحالية بالعملة الجديدة دون تحويل."))
+            }
+            .task(id: scenePhase) {
+                notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                if scenePhase == .active { NotificationManager.reconcile(state: store.state) }
             }
             .navigationTitle(store.state.language == .en ? "Settings" : (store.state.language == .ar ? "الإعدادات" : "Réglages"))
             .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "vidange-backup") { result in
@@ -86,7 +136,7 @@ struct SettingsView: View {
                 }
                 Button(store.state.language.text("Annuler", "Cancel", "إلغاء"), role: .cancel) { pending = nil }
             } message: {
-                Text(store.state.language.text("Les éléments existants seront conservés.", "Existing items will be kept.", "سيتم الاحتفاظ بالعناصر الموجودة."))
+                Text(mergePreview)
             }
             .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK") { message = nil }
@@ -106,7 +156,7 @@ struct StatisticsView: View {
         List {
             LabeledContent(store.state.language.text("Total dépensé", "Total spent", "إجمالي الإنفاق"), value: "\(total.formatted()) \(store.state.currency)")
             LabeledContent(store.state.language.text("Vidanges", "Services", "الخدمات"), value: store.state.records.count.formatted())
-            LabeledContent(store.state.language.text("Coût moyen", "Average cost", "متوسط التكلفة"), value: "\(average.formatted()) \(store.state.currency)")
+            LabeledContent(store.state.language.text("Coût moyen", "Average cost", "متوسط التكلفة"), value: costs.isEmpty ? "—" : "\(average.formatted()) \(store.state.currency)")
             Section(store.state.language.text("Dépenses par véhicule", "Spending by vehicle", "الإنفاق حسب السيارة")) {
                 ForEach(MaintenanceCalculator.vehicleCosts(state: store.state)) { entry in
                     LabeledContent {
@@ -121,7 +171,12 @@ struct StatisticsView: View {
                 }
             }
             Section(store.state.language.text("Dépenses sur six mois", "Spending over six months", "الإنفاق خلال ستة أشهر")) {
-                if months.allSatisfy({ $0.amount == 0 }) {
+                let calendar = MaintenanceCalculator.calendar
+                let hasRecentCosts = store.state.records.contains { record in
+                    record.cost != nil && record.date >= (months.first?.month ?? Date()) &&
+                        calendar.startOfDay(for: record.date) <= calendar.startOfDay(for: Date())
+                }
+                if !hasRecentCosts {
                     Text(store.state.language.text("Ajoutez un coût à une vidange pour voir le graphique.", "Add a cost to a service to see the chart.", "أضف تكلفة لخدمة لعرض الرسم."))
                         .foregroundColor(.secondary)
                 } else {
@@ -131,9 +186,72 @@ struct StatisticsView: View {
                         .foregroundStyle(Color.vrAccent)
                 }
                 .frame(height: 180)
+                DisclosureGroup(store.state.language.text("Valeurs mensuelles", "Monthly values", "القيم الشهرية")) {
+                    ForEach(months) { month in
+                        LabeledContent(month.month.formatted(.dateTime.month(.wide).year()),
+                                       value: "\(month.amount.formatted()) \(store.state.currency)")
+                    }
+                }
                 }
             }
         }
         .navigationTitle(store.state.language == .en ? "Statistics" : (store.state.language == .ar ? "الإحصائيات" : "Statistiques"))
+    }
+}
+
+struct RecoveryView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var document = BackupDocument()
+    @State private var exporting = false
+    @State private var importing = false
+    @State private var pending: Data?
+    @State private var confirm = false
+    @State private var message: String?
+
+    private func t(_ fr: String, _ en: String, _ ar: String) -> String {
+        store.state.language.text(fr, en, ar)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(t("Récupération des données", "Data recovery", "استعادة البيانات")).font(.title.bold())
+            Text(t("Les fichiers locaux ont été conservés. Exportez-les ou restaurez une sauvegarde valide.",
+                   "Local files have been preserved. Export them or restore a valid backup.",
+                   "تم الاحتفاظ بالملفات المحلية. صدّرها أو استعد نسخة صالحة."))
+            ForEach([false, true], id: \.self) { backup in
+                Button(backup ? t("Exporter la copie précédente", "Export previous copy", "تصدير النسخة السابقة")
+                              : t("Exporter le fichier local", "Export local file", "تصدير الملف المحلي")) {
+                    do { document = BackupDocument(data: try store.recoveryData(backup: backup)); exporting = true }
+                    catch { message = t("Export impossible.", "Export failed.", "تعذر التصدير.") }
+                }
+            }
+            Button(t("Restaurer une sauvegarde", "Restore backup", "استعادة نسخة")) { importing = true }
+        }
+        .padding(24)
+        .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "vidange-recovery") { result in
+            if case .failure = result { message = t("Export impossible.", "Export failed.", "تعذر التصدير.") }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            do {
+                let url = try result.get()
+                let access = url.startAccessingSecurityScopedResource()
+                defer { if access { url.stopAccessingSecurityScopedResource() } }
+                pending = try Data(contentsOf: url)
+                confirm = true
+            } catch { message = t("Lecture impossible.", "Could not read backup.", "تعذرت قراءة النسخة.") }
+        }
+        .confirmationDialog(t("Restaurer la sauvegarde ?", "Restore backup?", "استعادة النسخة؟"), isPresented: $confirm) {
+            Button(t("Restaurer", "Restore", "استعادة")) {
+                let ok = pending.map { store.recoverBackup($0) } ?? false
+                pending = nil
+                if !ok { message = t("Restauration impossible.", "Restore failed.", "تعذرت الاستعادة.") }
+            }
+            Button(t("Annuler", "Cancel", "إلغاء"), role: .cancel) { pending = nil }
+        } message: {
+            Text(t("Les fichiers existants seront conservés.", "Existing files will be preserved.", "سيتم الاحتفاظ بالملفات الموجودة."))
+        }
+        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK") { message = nil }
+        }
     }
 }

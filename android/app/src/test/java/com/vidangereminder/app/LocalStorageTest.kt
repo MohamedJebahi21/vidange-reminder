@@ -49,4 +49,25 @@ class LocalStorageTest {
         assertTrue(runCatching { repository.saveState(sample()) }.isFailure)
         assertEquals("unreadable", file.readText())
     }
+
+    @Test fun recoveryPreservesDamagedFilesAndValidatesImport() {
+        val file = folder.root.resolve("vidange_state_v1.json")
+        file.writeText("broken")
+        val repository = AppRepository(folder.root)
+        repository.loadState()
+        assertTrue(runCatching { repository.recoverFromBackup("invalid") }.isFailure)
+        val backup = repository.encode(sample())
+        assertEquals(sample(), repository.recoverFromBackup(backup))
+        assertEquals(sample(), AppRepository(folder.root).loadState())
+        assertTrue(folder.root.listFiles()!!.any { it.name.startsWith("recovery_preserved_") && it.readText() == "broken" })
+    }
+
+    @Test fun reminderPreferencesAreIncludedInCloudRows() {
+        val state = sample().copy(reminders = ReminderSettings(mileagePrompts = true),
+            disabledReminderVehicleIds = setOf("v2"))
+        val settings = com.vidangereminder.app.data.SyncJournal.buildLocalRows(state, "user")
+            .first { it.first == "app_settings" }.third.first.getJSONObject("settings")
+        assertTrue(settings.getBoolean("mileagePrompts"))
+        assertEquals("v2", settings.getJSONArray("disabledReminderVehicleIds").getString(0))
+    }
 }

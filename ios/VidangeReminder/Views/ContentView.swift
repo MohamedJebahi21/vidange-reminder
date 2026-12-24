@@ -15,11 +15,16 @@ struct ContentView: View {
         store.state.vehicles.first(where: { $0.id == store.state.selectedVehicleId }) ?? store.state.vehicles.first
     }
 
+    private var recordVehicle: Vehicle? {
+        if let editingRecord { return store.state.vehicles.first { $0.id == editingRecord.vehicleId } }
+        return selectedVehicle.flatMap { $0.fuel == .electric ? nil : $0 }
+            ?? store.state.vehicles.first { $0.fuel != .electric }
+    }
+
     var body: some View {
         Group {
         if store.storageUnavailable {
-            Text(label("Les données locales n’ont pas pu être lues. Les fichiers existants ont été conservés. Fermez puis rouvrez l’application pour réessayer.", "Local data could not be read. Existing files have been preserved. Close and reopen the app to retry.", "تعذرت قراءة البيانات المحلية. تم الاحتفاظ بالملفات الموجودة. أغلق التطبيق وافتحه للمحاولة مجددًا."))
-                .padding(24)
+            RecoveryView()
         } else if !store.state.onboardingDone && store.state.vehicles.isEmpty {
             OnboardingView(onStart: { showAddVehicle = true }, onAccount: { showAccount = true })
                 .sheet(isPresented: $showAccount) { NavigationStack { CloudAccountView() } }
@@ -58,7 +63,7 @@ struct ContentView: View {
                 VehicleFormSheet(existing: editingVehicle)
             }
             .sheet(isPresented: $showAddRecord) {
-                if let vehicle = editingRecord.flatMap({ record in store.state.vehicles.first { $0.id == record.vehicleId } }) ?? selectedVehicle {
+                if let vehicle = recordVehicle {
                     RecordFormSheet(vehicle: vehicle, existing: editingRecord)
                 }
             }

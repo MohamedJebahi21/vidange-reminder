@@ -1,0 +1,52 @@
+name: Publish signed Android release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag matching the app version, for example v1.1.0
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Build signed artifacts
+        working-directory: android
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          KEYSTORE_BASE64: ${{ secrets.VIDANGE_KEYSTORE_BASE64 }}
+          VIDANGE_KEYSTORE_PASSWORD: ${{ secrets.VIDANGE_KEYSTORE_PASSWORD }}
+          VIDANGE_KEY_ALIAS: ${{ secrets.VIDANGE_KEY_ALIAS }}
+          VIDANGE_KEY_PASSWORD: ${{ secrets.VIDANGE_KEY_PASSWORD }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          [[ "$RELEASE_TAG" == "v$version" ]] || { echo "Tag must match versionName"; exit 1; }
+          : "${KEYSTORE_BASE64:?Missing signing keystore}"
+          export VIDANGE_KEYSTORE_PATH="$RUNNER_TEMP/vidange-release.jks"
+          trap 'rm -f "$VIDANGE_KEYSTORE_PATH"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$VIDANGE_KEYSTORE_PATH"
+          bash ./gradlew testReleaseUnitTest assembleRelease signedReleaseBundle
+      - name: Publish release artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release already exists; choose a new version tag."
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" android/app/build/outputs/apk/release/*.apk android/app/build/outputs/bundle/release/*.aab --target "$GITHUB_SHA" --title "Vidange Reminder $RELEASE_TAG" --generate-notes --draft

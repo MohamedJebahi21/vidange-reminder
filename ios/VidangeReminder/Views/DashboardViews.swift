@@ -137,6 +137,7 @@ struct DashboardView: View {
                                     .background(store.state.theme == .dark ? Color.vrDarkPanel : Color.white)
                                     .cornerRadius(16)
                             }
+                            if vehicle.fuel != .electric {
                             Button(action: onAddRecord) {
                                 Label(store.state.language.text("Vidange", "Log oil", "تغيير الزيت"), systemImage: "plus")
                                     .frame(maxWidth: .infinity)
@@ -144,6 +145,7 @@ struct DashboardView: View {
                                     .background(Color.vrAccent)
                                     .foregroundColor(.vrOnAccent)
                                     .cornerRadius(16)
+                            }
                             }
                         }
                     } else {
@@ -253,6 +255,7 @@ struct VehiclesView: View {
             }
             .navigationTitle(store.state.language == .en ? "Vehicles" : (store.state.language == .ar ? "السيارات" : "Véhicules"))
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) {
+                if store.state.vehicles.contains(where: { $0.fuel != .electric }) {
                 Button(action: onAdd) { Image(systemName: "plus") }
                     .accessibilityLabel(store.state.language.text("Ajouter un véhicule", "Add vehicle", "إضافة سيارة"))
             } }
@@ -280,7 +283,7 @@ struct HistoryView: View {
                         Text(store.state.language.text("Aucune vidange enregistrée", "No services recorded", "لا توجد خدمات مسجلة")).font(.headline)
                         Text(store.state.language.text("Votre historique apparaîtra après votre première vidange.", "Your history will appear after your first service.", "سيظهر السجل بعد أول خدمة."))
                             .foregroundColor(.vrMuted)
-                        if !store.state.vehicles.isEmpty {
+                        if store.state.vehicles.contains(where: { $0.fuel != .electric }) {
                             Button(store.state.language.text("Enregistrer une vidange", "Log oil change", "تسجيل تغيير الزيت"), action: onAdd)
                                 .frame(minHeight: 44)
                         }
@@ -313,6 +316,7 @@ struct HistoryView: View {
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: onAdd) { Image(systemName: "plus") }
                     .accessibilityLabel(store.state.language.text("Ajouter une vidange", "Log oil change", "تسجيل تغيير الزيت"))
+                }
             } }
             .alert(store.state.language.text("Supprimer la vidange ?", "Delete record?", "حذف السجل؟"), isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
                 Button(store.state.language.text("Supprimer", "Delete", "حذف"), role: .destructive) { if let pendingDelete { store.deleteRecord(id: pendingDelete.id) }; pendingDelete = nil }

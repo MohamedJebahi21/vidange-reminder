@@ -55,6 +55,8 @@ internal fun HistoryScreen(
     val palette = LocalVidangePalette.current
     var pendingDelete by remember { mutableStateOf<String?>(null) }
     var filterVehicleId by remember { mutableStateOf<String?>(null) }
+    val canAdd = state.vehicles.any { it.fuel != com.vidangereminder.app.model.FuelType.ELECTRIC &&
+        (filterVehicleId == null || it.id == filterVehicleId) }
     val filtered = state.records
         .filter { filterVehicleId == null || it.vehicleId == filterVehicleId }
         .sortedByDescending { it.date }
@@ -67,7 +69,7 @@ internal fun HistoryScreen(
         item {
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(copy.history, color = palette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                if (state.vehicles.isNotEmpty() && filtered.isNotEmpty()) {
+                if (canAdd && filtered.isNotEmpty()) {
                     Button(
                         onClick = { onAdd(filterVehicleId) },
                         colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn),
@@ -97,7 +99,7 @@ internal fun HistoryScreen(
                     Column(modifier = Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(copy.noHistory, color = palette.textPrimary, fontWeight = FontWeight.Bold)
                         Text(copy.noHistoryBody, color = palette.textMuted, fontSize = 13.sp)
-                        if (state.vehicles.isNotEmpty()) {
+                        if (canAdd) {
                             Button(onClick = { onAdd(filterVehicleId) }, colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn)) {
                                 Text(copy.addChange)
                             }

@@ -49,7 +49,7 @@ class SupabaseDataApi(private val transport: SupabaseTransport) {
         }
         return output
     }
-    private fun enc(value: String) = URLEncoder.encode(value, StandardCharsets.UTF_8)
+    private fun enc(value: String) = URLEncoder.encode(value, StandardCharsets.UTF_8.name())
 }
 
 object SyncConflictPolicy {

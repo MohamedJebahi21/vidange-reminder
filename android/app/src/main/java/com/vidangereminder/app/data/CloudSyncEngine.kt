@@ -133,7 +133,11 @@ class CloudSyncEngine(private val api: SupabaseDataApi, private val journal: Syn
         val theme = runCatching { ThemeMode.valueOf(settings.optString("theme", fallback.theme.name.lowercase()).uppercase()) }.getOrDefault(fallback.theme)
         return fallback.copy(
             selectedVehicleId = settings.optString("selectedVehicleId").takeIf { it.isNotBlank() && it != "null" },
-            reminders = fallback.reminders.copy(kmFirst = settings.optInt("kmFirst", fallback.reminders.kmFirst), kmSecond = settings.optInt("kmSecond", fallback.reminders.kmSecond), daysBefore = settings.optInt("daysBefore", fallback.reminders.daysBefore), localEnabled = settings.optBoolean("localEnabled", fallback.reminders.localEnabled)),
+            reminders = fallback.reminders.copy(kmFirst = settings.optInt("kmFirst", fallback.reminders.kmFirst), kmSecond = settings.optInt("kmSecond", fallback.reminders.kmSecond), daysBefore = settings.optInt("daysBefore", fallback.reminders.daysBefore), localEnabled = settings.optBoolean("localEnabled", fallback.reminders.localEnabled),
+                mileagePrompts = settings.optBoolean("mileagePrompts", fallback.reminders.mileagePrompts)),
+            disabledReminderVehicleIds = settings.optJSONArray("disabledReminderVehicleIds")?.let { ids ->
+                (0 until ids.length()).map { ids.optString(it) }.filter { id -> fallback.vehicles.any { it.id == id } }.toSet()
+            } ?: fallback.disabledReminderVehicleIds,
             theme = theme, language = lang, currency = settings.optString("currency", fallback.currency),
             onboardingDone = settings.optBoolean("onboardingDone", fallback.onboardingDone),
         )

@@ -20,7 +20,7 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Test and build
         working-directory: android
-        run: bash ./gradlew testDebugUnitTest assembleDebug
+        run: bash ./gradlew testDebugUnitTest assembleDebug lintDebug
       - uses: actions/upload-artifact@v4
         with:
           name: android-debug-apk
@@ -35,3 +35,15 @@ jobs:
       - name: Build iPhone simulator app
         working-directory: ios
         run: xcodebuild -workspace VidangeReminder.xcworkspace -scheme VidangeReminder -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: supabase/tests/package-lock.json
+      - name: Test local PostgreSQL migration
+        working-directory: supabase/tests
+        run: npm ci && npm test

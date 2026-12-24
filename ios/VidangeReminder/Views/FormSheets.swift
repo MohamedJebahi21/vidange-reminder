@@ -111,7 +111,7 @@ struct RecordFormSheet: View {
                 Section {
                     Text(vehicle.name).font(.headline)
                 }
-                DatePicker(store.state.language.text("Date", "Date", "التاريخ"), selection: $date, displayedComponents: .date)
+                DatePicker(store.state.language.text("Date", "Date", "التاريخ"), selection: $date, in: ...Date(), displayedComponents: .date)
                 TextField(store.state.language.text("Kilométrage (km)", "Mileage (km)", "المسافة (كم)"), text: $mileage).keyboardType(.numberPad).formFocus(.mileage, focus: $focus, next: .oilBrand)
                 TextField(store.state.language.text("Marque d’huile", "Oil brand", "علامة الزيت"), text: $oilBrand).formFocus(.oilBrand, focus: $focus, next: .viscosity)
                 TextField(store.state.language.text("Viscosité", "Viscosity", "اللزوجة"), text: $viscosity).formFocus(.viscosity, focus: $focus, next: .oilType)

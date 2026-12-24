@@ -119,6 +119,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearError() { _error.value = null }
 
+    fun recoveryFile(backup: Boolean): String = repository.recoveryFile(backup)
+
+    fun recoverBackup(text: String): Boolean = runCatching {
+        val restored = repository.recoverFromBackup(text)
+        _state.value = restored
+        _error.value = null
+        ReminderScheduler.reconcile(getApplication(), restored, repository)
+        true
+    }.getOrDefault(false)
+
     fun exportBackup(): String = repository.encode(_state.value)
 
     fun importBackup(text: String): Boolean = updateState { current ->

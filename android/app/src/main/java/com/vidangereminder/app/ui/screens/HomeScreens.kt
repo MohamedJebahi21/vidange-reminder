@@ -343,7 +343,14 @@ internal fun DashboardScreen(
         }
 
         item {
-            AdaptivePair(
+            if (vehicle.fuel == FuelType.ELECTRIC) {
+                Button(onClick = onUpdateMileage, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.accentOn)) {
+                    Icon(Icons.Rounded.Speed, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(copy.updateMileage)
+                }
+            } else AdaptivePair(
                 first = { modifier ->
                     Button(
                         onClick = onUpdateMileage,

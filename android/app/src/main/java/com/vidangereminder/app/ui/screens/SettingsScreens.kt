@@ -86,6 +86,7 @@ internal fun SettingsScreen(
     onOpenCloud: () -> Unit,
 ) {
     val palette = LocalVidangePalette.current
+    var pendingCurrency by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -115,11 +116,26 @@ internal fun SettingsScreen(
                 Text(copy.currency, color = palette.textPrimary, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("TND", "EUR", "USD").forEach { cur ->
-                        FilterChip(selected = state.currency == cur, onClick = { onCurrency(cur) }, label = { Text(cur) })
+                        FilterChip(selected = state.currency == cur, onClick = {
+                            if (cur != state.currency && state.records.any { it.cost != null }) pendingCurrency = cur else onCurrency(cur)
+                        }, label = { Text(cur) })
                     }
                 }
             }
         }
+    }
+    pendingCurrency?.let { currency ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingCurrency = null },
+            title = { Text(when (state.language) { AppLanguage.FR -> "Changer la devise ?"; AppLanguage.EN -> "Change currency?"; AppLanguage.AR -> "تغيير العملة؟" }) },
+            text = { Text(when (state.language) {
+                AppLanguage.FR -> "Les montants existants seront affichés en $currency sans conversion."
+                AppLanguage.EN -> "Existing amounts will be displayed in $currency without conversion."
+                AppLanguage.AR -> "ستعرض المبالغ الحالية بعملة $currency دون تحويل."
+            }) },
+            confirmButton = { TextButton(onClick = { onCurrency(currency); pendingCurrency = null }) { Text(copy.save) } },
+            dismissButton = { TextButton(onClick = { pendingCurrency = null }) { Text(copy.cancel) } },
+        )
     }
 }
 
@@ -284,6 +300,18 @@ internal fun RemindersScreen(
 
     val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var permissionRefresh by remember { mutableStateOf(0) }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) permissionRefresh++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val notificationsBlocked = remember(permissionRefresh) {
+        !com.vidangereminder.app.notifications.ReminderScheduler.canNotify(context)
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -308,11 +336,25 @@ internal fun RemindersScreen(
             }
         }
 
+        if (notificationsBlocked) {
+            TextButton(onClick = {
+                val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                runCatching { context.startActivity(intent) }
+            }) {
+                Text(when (state.language) {
+                    AppLanguage.FR -> "Ouvrir les réglages des notifications"
+                    AppLanguage.EN -> "Open notification settings"
+                    AppLanguage.AR -> "فتح إعدادات الإشعارات"
+                })
+            }
+        }
+
         Surface(color = palette.panel, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, palette.border)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(copy.enableReminders, color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
-                    Switch(checked = enabled && !needsPermission, enabled = !needsPermission, onCheckedChange = { enabled = it })
+                    Switch(checked = enabled && !notificationsBlocked, enabled = !notificationsBlocked, onCheckedChange = { enabled = it })
                 }
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(when (state.language) {
@@ -421,9 +463,19 @@ internal fun StatisticsScreen(state: AppState, copy: AppCopy, onBack: () -> Unit
             AppLanguage.EN -> "Spending over six months"
             AppLanguage.AR -> "الإنفاق خلال ستة أشهر"
         }, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+        val hasRecentCosts = state.records.any { record ->
+            record.cost != null && runCatching {
+                !java.time.LocalDate.parse(record.date).isBefore(months.first().month) &&
+                    !java.time.LocalDate.parse(record.date).isAfter(java.time.LocalDate.now())
+            }.getOrDefault(false)
+        }
         if (peak <= 0) {
             Surface(color = palette.panel, shape = RoundedCornerShape(16.dp)) {
-                Text(when (state.language) {
+                Text(if (hasRecentCosts) when (state.language) {
+                    AppLanguage.FR -> "Les coûts enregistrés sur cette période sont nuls."
+                    AppLanguage.EN -> "Recorded costs in this period are zero."
+                    AppLanguage.AR -> "التكاليف المسجلة في هذه الفترة تساوي صفرًا."
+                } else when (state.language) {
                     AppLanguage.FR -> "Aucune dépense renseignée sur les six derniers mois. Ajoutez un coût à une vidange pour voir le graphique."
                     AppLanguage.EN -> "No costs recorded in the last six months. Add a cost to a service to see the chart."
                     AppLanguage.AR -> "لا توجد تكاليف مسجلة خلال الأشهر الستة الماضية. أضف تكلفة لخدمة لعرض الرسم."

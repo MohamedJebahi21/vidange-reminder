@@ -106,6 +106,8 @@ enum CloudMapping {
         }
         let settings: CloudRow = ["selectedVehicleId": state.selectedVehicleId.map { .string($0) } ?? .null, "kmFirst": .number(Double(state.reminders.kmFirst)),
             "kmSecond": .number(Double(state.reminders.kmSecond)), "daysBefore": .number(Double(state.reminders.daysBefore)), "localEnabled": .bool(state.reminders.localEnabled),
+            "mileagePrompts": .bool(state.reminders.mileagePrompts ?? false),
+            "disabledReminderVehicleIds": .array((state.disabledReminderVehicleIds ?? []).sorted().map { .string($0) }),
             "theme": .string(state.theme.rawValue), "language": .string(state.language.rawValue), "currency": .string(state.currency), "onboardingDone": .bool(state.onboardingDone)]
         let m = CloudMutation(entity: "app_settings", id: userId, row: ["user_id": .string(userId), "settings": .object(settings), "deleted_at": .null])
         rows[m.key] = m
@@ -144,7 +146,10 @@ enum CloudMapping {
         if let s = rows.values.first(where: { $0.entity == "app_settings" && $0.row.isLive })?.row["settings"]?.object {
             state.selectedVehicleId = s["selectedVehicleId"]?.text
             state.reminders = ReminderSettings(kmFirst: s.integer("kmFirst", 1000), kmSecond: s.integer("kmSecond", 500), daysBefore: s.integer("daysBefore", 30), localEnabled: s.flag("localEnabled", true))
-            state.reminders.mileagePrompts = fallback.reminders.mileagePrompts
+            state.reminders.mileagePrompts = s["mileagePrompts"]?.flag ?? fallback.reminders.mileagePrompts
+            if case .array(let ids)? = s["disabledReminderVehicleIds"] {
+                state.disabledReminderVehicleIds = Set(ids.compactMap(\.text).filter { id in state.vehicles.contains { $0.id == id } })
+            }
             state.theme = ThemeMode(rawValue: s.text("theme")) ?? fallback.theme
             state.language = AppLanguage(rawValue: s.text("language")) ?? fallback.language
             state.currency = s.text("currency", fallback.currency)

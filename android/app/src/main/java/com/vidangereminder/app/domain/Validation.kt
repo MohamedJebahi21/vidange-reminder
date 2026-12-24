@@ -38,7 +38,21 @@ object Validation {
         require(s.schemaVersion <= CURRENT_SCHEMA_VERSION) { "version" }
         require(s.vehicles.map { it.id }.distinct().size == s.vehicles.size && s.records.map { it.id }.distinct().size == s.records.size) { "duplicate" }
         require(s.vehicles.all { it.id.isNotBlank() } && s.records.all { it.id.isNotBlank() }) { "required" }
-        s.vehicles.forEach { vehicle(it) }; s.records.forEach { record(it, s) }; reminders(s.reminders)
+        s.vehicles.forEach { vehicle(it) }
+        val vehicles = s.vehicles.associateBy { it.id }
+        val withoutRecords = s.copy(records = emptyList())
+        s.records.forEach { r ->
+            require(vehicles[r.vehicleId]?.fuel != null) { "vehicle" }
+            record(r, withoutRecords)
+        }
+        s.records.groupBy { it.vehicleId }.values.forEach { records ->
+            var previousMax = -1
+            records.groupBy { it.date }.toSortedMap().values.forEach { day ->
+                require(day.minOf { it.mileage } >= previousMax) { "chronology" }
+                previousMax = maxOf(previousMax, day.maxOf { it.mileage })
+            }
+        }
+        reminders(s.reminders)
         require(s.currency in listOf("TND", "EUR", "USD")) { "currency" }
     }
     fun decimal(value: String): Double? {

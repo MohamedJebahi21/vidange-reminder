@@ -198,6 +198,31 @@ class AppRepository(private val directory: File) {
         next
     }
 
+    fun recoveryFile(backup: Boolean): String = synchronized(lock) {
+        val file = if (backup) File(stateFile.path + ".bak") else stateFile
+        runCatching { file.readText() }.getOrDefault("")
+    }
+
+    fun recoverFromBackup(text: String): AppState = synchronized(lock) {
+        check(storageUnavailable)
+        val restored = decode(text)
+        val stamp = System.currentTimeMillis()
+        listOf(stateFile, File(stateFile.path + ".bak")).filter { it.exists() }.forEachIndexed { index, file ->
+            file.copyTo(File(directory, "recovery_preserved_${stamp}_$index.json"), overwrite = false)
+        }
+        val previousOwner = activeOwner
+        activeOwner = null
+        storageUnavailable = false
+        try {
+            saveState(restored)
+        } catch (error: Exception) {
+            activeOwner = previousOwner
+            storageUnavailable = true
+            throw error
+        }
+        restored
+    }
+
     fun exportState(state: AppState): String = encode(state)
 
     fun archiveBeforeCloudMigration(state: AppState) = synchronized(lock) {

@@ -21,8 +21,9 @@ enum MaintenanceCalculator {
             case .upToDate: return 2
             }
         }
+        let recordsByVehicle = Dictionary(grouping: state.records, by: \.vehicleId)
         return state.vehicles.filter { $0.fuel != .electric }.map { vehicle in
-            Forecast(vehicle: vehicle, summary: summary(for: vehicle, records: state.records, now: now,
+            Forecast(vehicle: vehicle, summary: summary(for: vehicle, records: recordsByVehicle[vehicle.id] ?? [], now: now,
                 kmFirstThreshold: state.reminders.kmFirst, daysBeforeThreshold: state.reminders.daysBefore))
         }.sorted {
             let left = (priority($0.summary.status), $0.summary.remainingDays, $0.summary.remainingKm, $0.vehicle.id)
@@ -32,8 +33,9 @@ enum MaintenanceCalculator {
     }
 
     static func vehicleCosts(state: AppState) -> [VehicleCosts] {
-        state.vehicles.compactMap { vehicle in
-            let records = state.records.filter { $0.vehicleId == vehicle.id }
+        let recordsByVehicle = Dictionary(grouping: state.records, by: \.vehicleId)
+        return state.vehicles.compactMap { vehicle in
+            let records = recordsByVehicle[vehicle.id] ?? []
             guard !records.isEmpty else { return nil }
             return VehicleCosts(vehicle: vehicle, services: records.count, total: records.compactMap(\.cost).reduce(0, +))
         }.sorted { $0.total == $1.total ? $0.vehicle.id < $1.vehicle.id : $0.total > $1.total }
@@ -151,9 +153,10 @@ enum LocalReminderPlanner {
             calendar.date(byAdding: .day, value: count, to: day) ?? day
         }
         var plans: [LocalReminderPlan] = []
+        let recordsByVehicle = Dictionary(grouping: state.records, by: \.vehicleId)
         for vehicle in state.vehicles where vehicle.fuel != .electric && vehicle.kmInterval > 0 && vehicle.monthInterval > 0 &&
             !(state.disabledReminderVehicleIds?.contains(vehicle.id) ?? false) {
-            let summary = MaintenanceCalculator.summary(for: vehicle, records: state.records, now: now,
+            let summary = MaintenanceCalculator.summary(for: vehicle, records: recordsByVehicle[vehicle.id] ?? [], now: now,
                 kmFirstThreshold: first, daysBeforeThreshold: days)
             let cycle = [summary.latest?.id ?? CalendarDay.string(from: vehicle.createdAt),
                 summary.latest.map { CalendarDay.string(from: $0.date) } ?? "",

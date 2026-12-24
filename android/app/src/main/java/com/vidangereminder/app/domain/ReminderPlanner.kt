@@ -86,13 +86,14 @@ object ReminderPlanner {
         fun toMillis(date: LocalDate): Long =
             date.atTime(LocalTime.of(9, 0)).atZone(zone).toInstant().toEpochMilli()
 
+        val recordsByVehicle = state.records.groupBy { it.vehicleId }
         for (vehicle in state.vehicles) {
             if (vehicle.id in state.disabledReminderVehicleIds) continue
             if (vehicle.fuel == com.vidangereminder.app.model.FuelType.ELECTRIC) continue
             if (vehicle.kmInterval <= 0 || vehicle.monthInterval <= 0) continue
             val summary = MaintenanceCalculator.getSummary(
                 vehicle = vehicle,
-                records = state.records,
+                records = recordsByVehicle[vehicle.id].orEmpty(),
                 today = today,
                 kmFirstThreshold = first,
                 daysBeforeThreshold = days,

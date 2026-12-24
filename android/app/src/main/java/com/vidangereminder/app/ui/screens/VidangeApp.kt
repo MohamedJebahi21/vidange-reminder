@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -89,7 +91,7 @@ fun VidangeApp(viewModel: MainViewModel) {
     val palette = LocalVidangePalette.current
     val copy = copyFor(state.language)
     if (viewModel.storageUnavailable) {
-        Box(Modifier.fillMaxSize().background(palette.background).padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(Modifier.fillMaxSize().background(palette.background).padding(24.dp), verticalArrangement = Arrangement.Center) {
             Text(
                 when (state.language) {
                     AppLanguage.FR -> "Les données locales n’ont pas pu être lues. Les fichiers existants ont été conservés. Fermez puis rouvrez l’application pour réessayer."
@@ -98,6 +100,8 @@ fun VidangeApp(viewModel: MainViewModel) {
                 },
                 color = palette.textPrimary,
             )
+            BackupControls(language = state.language, onExport = { viewModel.recoveryFile(false) },
+                onImport = viewModel::recoverBackup, recovery = true, onExportPrevious = { viewModel.recoveryFile(true) })
         }
         return
     }
@@ -225,7 +229,10 @@ fun VidangeApp(viewModel: MainViewModel) {
                             state = state,
                             copy = copy,
                             onAdd = { vehicleId ->
-                                if (vehicleId != null) viewModel.selectVehicle(vehicleId)
+                                val target = vehicleId ?: selectedVehicle?.takeIf { it.fuel != com.vidangereminder.app.model.FuelType.ELECTRIC }?.id
+                                    ?: state.vehicles.firstOrNull { it.fuel != com.vidangereminder.app.model.FuelType.ELECTRIC }?.id
+                                if (target == null) return@HistoryScreen
+                                viewModel.selectVehicle(target)
                                 editingRecord = null
                                 activeSheet = SheetMode.RECORD
                             },
@@ -289,7 +296,44 @@ fun VidangeApp(viewModel: MainViewModel) {
             ) {
                 if (error != null) {
                     Text(
-                        text = copy.invalidInput,
+                        text = when (state.language) {
+                            AppLanguage.FR -> when (error) {
+                                "required" -> "Renseignez la marque et le modèle."
+                                "year" -> "Vérifiez l’année du véhicule."
+                                "mileage", "correction", "recordMileage" -> "Vérifiez le kilométrage et les valeurs précédentes."
+                                "interval", "thresholds" -> "Vérifiez les intervalles et les seuils."
+                                "future", "date" -> "Vérifiez la date de la vidange."
+                                "chronology" -> "Le kilométrage doit suivre l’ordre des vidanges."
+                                "cost" -> "Saisissez un coût positif valide."
+                                "vehicle" -> "Sélectionnez un véhicule compatible."
+                                "save_failed" -> "Enregistrement impossible. Vérifiez l’espace disponible."
+                                else -> copy.invalidInput
+                            }
+                            AppLanguage.EN -> when (error) {
+                                "required" -> "Enter the vehicle brand and model."
+                                "year" -> "Check the vehicle year."
+                                "mileage", "correction", "recordMileage" -> "Check mileage and previous readings."
+                                "interval", "thresholds" -> "Check the intervals and thresholds."
+                                "future", "date" -> "Check the service date."
+                                "chronology" -> "Mileage must follow service date order."
+                                "cost" -> "Enter a valid nonnegative cost."
+                                "vehicle" -> "Select a compatible vehicle."
+                                "save_failed" -> "Could not save. Check available storage."
+                                else -> copy.invalidInput
+                            }
+                            AppLanguage.AR -> when (error) {
+                                "required" -> "أدخل العلامة التجارية والطراز."
+                                "year" -> "تحقق من سنة السيارة."
+                                "mileage", "correction", "recordMileage" -> "تحقق من المسافة والقراءات السابقة."
+                                "interval", "thresholds" -> "تحقق من الفواصل والحدود."
+                                "future", "date" -> "تحقق من تاريخ الخدمة."
+                                "chronology" -> "يجب أن تتوافق المسافة مع ترتيب الخدمات."
+                                "cost" -> "أدخل تكلفة صحيحة غير سالبة."
+                                "vehicle" -> "اختر سيارة متوافقة."
+                                "save_failed" -> "تعذر الحفظ. تحقق من مساحة التخزين."
+                                else -> copy.invalidInput
+                            }
+                        },
                         color = palette.danger,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                     )
@@ -304,9 +348,10 @@ fun VidangeApp(viewModel: MainViewModel) {
                             if (viewModel.upsertVehicle(it)) activeSheet = null
                         },
                     )
-                    SheetMode.RECORD -> if (selectedVehicle != null) {
-                        RecordFormSheet(
-                            vehicle = selectedVehicle,
+                    SheetMode.RECORD -> {
+                        val recordVehicle = editingRecord?.let { record -> state.vehicles.find { it.id == record.vehicleId } } ?: selectedVehicle
+                        if (recordVehicle != null) RecordFormSheet(
+                            vehicle = recordVehicle,
                             initial = editingRecord,
                             language = state.language,
                             copy = copy,

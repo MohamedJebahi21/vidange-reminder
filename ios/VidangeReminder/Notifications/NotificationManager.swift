@@ -37,6 +37,7 @@ extension Notification.Name {
 enum NotificationManager {
     private static let appTag = "vidange-reminder."
     private static let deliveredKey = "vidange.delivered.reminders"
+    private static let scheduledKey = "vidange.scheduled.reminders"
     private static var revision = 0
 
     static func requestPermission() async -> Bool {
@@ -55,14 +56,24 @@ enum NotificationManager {
                 if !keys.contains(key) { keys.append(key) }
             }
             guard current == revision else { return }
-            UserDefaults.standard.set(Array(keys.suffix(300)), forKey: deliveredKey)
             let pending = await center.pendingNotificationRequests()
             guard current == revision else { return }
+            // A one-shot request that has disappeared after its fire time is
+            // treated as consumed, including when the user dismissed it.
+            var scheduled = UserDefaults.standard.dictionary(forKey: scheduledKey) as? [String: Double] ?? [:]
+            let pendingIds = Set(pending.map(\.identifier))
+            let now = Date().timeIntervalSince1970
+            for (key, fireTime) in scheduled where fireTime <= now && !pendingIds.contains(appTag + key) {
+                if !keys.contains(key) { keys.append(key) }
+                scheduled.removeValue(forKey: key)
+            }
+            UserDefaults.standard.set(Array(keys.suffix(300)), forKey: deliveredKey)
             center.removePendingNotificationRequests(withIdentifiers: pending.filter { $0.identifier.hasPrefix(appTag) }.map(\.identifier))
             let settings = await center.notificationSettings()
             guard current == revision, state.reminders.localEnabled,
                   settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
             let plans = LocalReminderPlanner.plan(state: state, delivered: Set(keys))
+            scheduled = [:]
             for plan in plans {
                 guard current == revision, let vehicle = state.vehicles.first(where: { $0.id == plan.vehicleId }) else { return }
                 let content = UNMutableNotificationContent()
@@ -104,8 +115,15 @@ enum NotificationManager {
                     components.timeZone = calendar.timeZone
                     trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
                 }
-                try? await center.add(UNNotificationRequest(identifier: appTag + plan.key, content: content, trigger: trigger))
+                do {
+                    try await center.add(UNNotificationRequest(identifier: appTag + plan.key, content: content, trigger: trigger))
+                    guard current == revision else { return }
+                    if plan.kind != .mileageCheck { scheduled[plan.key] = plan.fireDate.timeIntervalSince1970 }
+                } catch {
+                    continue
+                }
             }
+            if current == revision { UserDefaults.standard.set(scheduled, forKey: scheduledKey) }
         }
     }
 }

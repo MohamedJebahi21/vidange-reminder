@@ -10,7 +10,7 @@ final class AppStore: ObservableObject {
 
     private let fileURL: URL
     private let backupURL: URL
-    let storageUnavailable: Bool
+    @Published private(set) var storageUnavailable: Bool
 
     init() {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -98,6 +98,29 @@ final class AppStore: ObservableObject {
         try persist(value)
         state = value
         NotificationManager.reconcile(state: value)
+    }
+
+    func recoveryData(backup: Bool) throws -> Data {
+        try Data(contentsOf: backup ? backupURL : fileURL)
+    }
+
+    func recoverBackup(_ data: Data) -> Bool {
+        guard storageUnavailable, let restored = try? JSONDecoder().decode(AppState.self, from: data),
+              restored.schemaVersion <= 3, validBackup(restored) else { return false }
+        do {
+            for url in [fileURL, backupURL] where FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.copyItem(at: url, to: url.appendingPathExtension("preserved-\(UUID().uuidString)"))
+            }
+            var snapshot = restored
+            snapshot.ownerId = nil
+            let encoded = try JSONEncoder().encode(snapshot)
+            try encoded.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            state = snapshot
+            storageUnavailable = false
+            error = nil
+            NotificationManager.reconcile(state: snapshot)
+            return true
+        } catch { return false }
     }
 
     func clearError() { error = nil }

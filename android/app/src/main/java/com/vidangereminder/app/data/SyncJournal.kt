@@ -196,7 +196,8 @@ class SyncJournal(directory: File) {
             val settings = JSONObject().put("user_id", userId).put("settings", JSONObject()
                 .put("selectedVehicleId", state.selectedVehicleId ?: JSONObject.NULL).put("kmFirst", state.reminders.kmFirst)
                 .put("kmSecond", state.reminders.kmSecond).put("daysBefore", state.reminders.daysBefore)
-                .put("localEnabled", state.reminders.localEnabled).put("theme", state.theme.name.lowercase())
+                .put("localEnabled", state.reminders.localEnabled).put("mileagePrompts", state.reminders.mileagePrompts)
+                .put("disabledReminderVehicleIds", JSONArray(state.disabledReminderVehicleIds.sorted())).put("theme", state.theme.name.lowercase())
                 .put("language", state.language.code).put("currency", state.currency).put("onboardingDone", state.onboardingDone))
             rows += Triple("app_settings", userId, settings to false)
             return rows
