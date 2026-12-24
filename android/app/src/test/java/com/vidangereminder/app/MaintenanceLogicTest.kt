@@ -71,6 +71,20 @@ class MaintenanceLogicTest {
     }
 
     @Test
+    fun backupPreview_countsDifferentVersions() {
+        val a = Vehicle(id = "a", name = "Local", brand = "A", model = "B", year = "2024")
+        val b = a.copy(id = "b")
+        val record = MaintenanceRecord(id = "r", vehicleId = "a", mileage = 100)
+        val local = AppState(vehicles = listOf(a, b), records = listOf(record))
+        val incoming = local.copy(vehicles = listOf(a.copy(name = "Imported"), b, a.copy(id = "c")))
+        val preview = BackupMerger.preview(local, incoming)
+        assertEquals(1, preview.newVehicles)
+        assertEquals(0, preview.newRecords)
+        assertEquals(3, preview.retained)
+        assertEquals(1, preview.differing)
+    }
+
+    @Test
     fun backupMerge_keepsLocalVersionsAndAddsNewVehicles() {
         val vehicle = Vehicle(id = "v1", name = "Local", brand = "A", model = "B", year = "2024")
         val local = AppState(vehicles = listOf(vehicle))

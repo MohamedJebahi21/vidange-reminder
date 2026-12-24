@@ -41,7 +41,7 @@ Both apps use the bundle/application identifier `com.vidangereminder.app`. The p
 From `android/` on Windows
 
 ```powershell
-.\gradlew.bat testDebugUnitTest assembleDebug
+.\gradlew.bat testDebugUnitTest assembleDebug lintDebug
 ```
 
 The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. Production distribution requires the owner's release signing configuration. See the [release guide](docs/RELEASE-GUIDE.md).
@@ -65,7 +65,8 @@ The Android preview is a debug build intended for evaluation. Download the APK f
 
 - [Agent engineering guide](docs/AGENT-GUIDE.md)
 - [Application audit](docs/APPLICATION-AUDIT.md)
-- [Implementation checklist](IMPLEMENTATION-PLAN.md)
+- [Current enhancement checklist](docs/ENHANCEMENT-CHECKLIST.md)
+- [Historical implementation plan](IMPLEMENTATION-PLAN.md)
 - [UX acceptance checklist](docs/UX-ACCEPTANCE.md)
 - [Release guide](docs/RELEASE-GUIDE.md)
 - [Project rules](AGENTS.md)

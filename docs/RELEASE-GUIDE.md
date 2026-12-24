@@ -4,7 +4,7 @@ Current preview [1.1.0](https://github.com/MohamedJebahi21/vidange-reminder/rele
 
 ## Verification
 
-1. Run `testDebugUnitTest assembleDebug` from `android/` using the Gradle wrapper.
+1. Run `testDebugUnitTest assembleDebug lintDebug` from `android/` using the Gradle wrapper.
 2. On macOS, run `swift test` from `ios/`, then build the `VidangeReminder` workspace for an iOS simulator.
 3. Review the native checks workflow in `.github/workflows/native-checks.yml`. It builds Android and iOS on GitHub runners.
 4. Run `npm ci && npm test` from `supabase/tests/` for the local migration harness.
@@ -29,3 +29,7 @@ Build and archive the workspace on macOS using the owner's Apple distribution ac
 Cloud sync is optional. A migration in the repository does not establish deployment. Verify the intended environment separately before distributing a cloud-enabled build.
 
 Backup export contains vehicle and service information. Users choose the destination. Import merges records by stable ID and retains existing local versions on collisions. Reminder preferences for individual vehicles and weekly prompts are included in cloud settings. Older cloud settings retain local defaults for missing fields.
+
+## Build warnings
+
+Gradle 9.8.2 reports deprecated configuration visibility and project dependency notation from the Android Gradle plugin. Recheck these warnings when upgrading the plugin. The project currently builds and tests with the pinned versions.

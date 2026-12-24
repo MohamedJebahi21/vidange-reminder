@@ -8,13 +8,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.vidangereminder.app.model.AppLanguage
-import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun BackupControls(language: AppLanguage, onExport: () -> String, onImport: (String) -> Boolean, recovery: Boolean = false, onExportPrevious: (() -> String)? = null) {
+internal fun BackupControls(language: AppLanguage, onExport: () -> String, onImport: (String) -> Boolean, onPreview: ((String) -> com.vidangereminder.app.domain.BackupMerger.Preview?)? = null, recovery: Boolean = false, onExportPrevious: (() -> String)? = null) {
     fun t(fr: String, en: String, ar: String) = when (language) {
         AppLanguage.FR -> fr
         AppLanguage.EN -> en
@@ -52,29 +51,14 @@ internal fun BackupControls(language: AppLanguage, onExport: () -> String, onImp
     TextButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }) {
         Text(t("Importer une sauvegarde", "Import backup", "استيراد نسخة احتياطية"))
     }
-    val preview = pending?.let { raw ->
-        runCatching {
-            val incoming = JSONObject(raw)
-            val local = JSONObject(onExport())
-            fun ids(root: JSONObject, key: String): Set<String> {
-                val rows = root.getJSONArray(key)
-                return (0 until rows.length()).map { rows.getJSONObject(it).getString("id") }.toSet()
-            }
-            val vehicles = ids(incoming, "vehicles")
-            val records = ids(incoming, "records")
-            val existingVehicles = ids(local, "vehicles")
-            val existingRecords = ids(local, "records")
-            Triple((vehicles - existingVehicles).size, (records - existingRecords).size,
-                (vehicles intersect existingVehicles).size + (records intersect existingRecords).size)
-        }.getOrNull()
-    }
+    val preview = remember(pending) { pending?.let { onPreview?.invoke(it) } }
     if (pending != null) AlertDialog(
         onDismissRequest = { pending = null },
         title = { Text(if (recovery) t("Restaurer la sauvegarde ?", "Restore backup?", "استعادة النسخة؟") else t("Fusionner la sauvegarde ?", "Merge backup?", "دمج النسخة؟")) },
-        text = { Text(if (recovery) t("Les fichiers locaux seront conservés dans une archive.", "Existing files will be preserved in an archive.", "سيتم حفظ الملفات المحلية في أرشيف.") else preview?.let { (vehicles, records, kept) ->
-            t("Nouveaux véhicules : $vehicles · Nouvelles vidanges : $records · Déjà présents : $kept",
-              "New vehicles: $vehicles · New services: $records · Existing items kept: $kept",
-              "سيارات جديدة: $vehicles · خدمات جديدة: $records · عناصر موجودة: $kept")
+        text = { Text(if (recovery) t("Les fichiers locaux seront conservés dans une archive.", "Existing files will be preserved in an archive.", "سيتم حفظ الملفات المحلية في أرشيف.") else preview?.let { result ->
+            t("Nouveaux véhicules : ${result.newVehicles} · Nouvelles vidanges : ${result.newRecords} · Déjà présents : ${result.retained} · Différents : ${result.differing}. Les versions locales sont conservées.",
+              "New vehicles: ${result.newVehicles} · New services: ${result.newRecords} · Existing items kept: ${result.retained} · Differing: ${result.differing}. Local versions are kept.",
+              "سيارات جديدة: ${result.newVehicles} · خدمات جديدة: ${result.newRecords} · عناصر موجودة: ${result.retained} · مختلفة: ${result.differing}. يتم الاحتفاظ بالنسخ المحلية.")
         } ?: t("Fichier invalide.", "Invalid backup file.", "ملف النسخة غير صالح.")) },
         confirmButton = { TextButton(onClick = {
             val ok = pending?.let(onImport) == true

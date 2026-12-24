@@ -250,6 +250,7 @@ fun VidangeApp(viewModel: MainViewModel) {
                             onCurrency = { viewModel.setCurrency(it) },
                             onExport = viewModel::exportBackup,
                             onImport = viewModel::importBackup,
+                            onPreview = viewModel::previewBackup,
                             onOpenReminders = { currentView = AppView.REMINDERS },
                             onOpenStats = { currentView = AppView.STATISTICS },
                             onOpenCloud = { currentView = AppView.CLOUD },

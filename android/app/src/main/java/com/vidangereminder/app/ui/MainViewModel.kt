@@ -131,6 +131,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportBackup(): String = repository.encode(_state.value)
 
+    fun previewBackup(text: String): BackupMerger.Preview? = runCatching {
+        BackupMerger.preview(_state.value, repository.decode(text))
+    }.getOrNull()
+
     fun importBackup(text: String): Boolean = updateState { current ->
         BackupMerger.merge(current, repository.decode(text))
     }

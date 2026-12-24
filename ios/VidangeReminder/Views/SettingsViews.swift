@@ -41,9 +41,13 @@ struct SettingsView: View {
         let v = vehicles.subtracting(existingVehicles).count
         let r = records.subtracting(existingRecords).count
         let kept = vehicles.intersection(existingVehicles).count + records.intersection(existingRecords).count
-        return store.state.language.text("Nouveaux véhicules : \(v) · Vidanges : \(r) · Déjà présents : \(kept)",
-            "New vehicles: \(v) · New services: \(r) · Existing items kept: \(kept)",
-            "سيارات جديدة: \(v) · خدمات جديدة: \(r) · عناصر موجودة: \(kept)")
+        let localVehicles = Dictionary(store.state.vehicles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let localRecords = Dictionary(store.state.records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let differing = incoming.vehicles.filter { localVehicles[$0.id] != nil && localVehicles[$0.id] != $0 }.count +
+            incoming.records.filter { localRecords[$0.id] != nil && localRecords[$0.id] != $0 }.count
+        return store.state.language.text("Nouveaux véhicules : \(v) · Vidanges : \(r) · Déjà présents : \(kept) · Différents : \(differing). Les versions locales sont conservées.",
+            "New vehicles: \(v) · New services: \(r) · Existing items kept: \(kept) · Differing: \(differing). Local versions are kept.",
+            "سيارات جديدة: \(v) · خدمات جديدة: \(r) · عناصر موجودة: \(kept) · مختلفة: \(differing). يتم الاحتفاظ بالنسخ المحلية.")
     }
 
     var body: some View {

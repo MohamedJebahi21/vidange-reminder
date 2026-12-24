@@ -81,6 +81,7 @@ internal fun SettingsScreen(
     onCurrency: (String) -> Unit,
     onExport: () -> String,
     onImport: (String) -> Boolean,
+    onPreview: (String) -> com.vidangereminder.app.domain.BackupMerger.Preview?,
     onOpenReminders: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenCloud: () -> Unit,
@@ -96,7 +97,7 @@ internal fun SettingsScreen(
         SettingsNavRow(copy.reminders, Icons.Rounded.Notifications, onOpenReminders)
         SettingsNavRow(copy.statistics, Icons.Rounded.BarChart, onOpenStats)
         SettingsNavRow(when (state.language) { AppLanguage.FR -> "Compte et synchronisation"; AppLanguage.EN -> "Account & sync"; AppLanguage.AR -> "الحساب والمزامنة" }, Icons.Rounded.Shield, onOpenCloud)
-        BackupControls(state.language, onExport, onImport)
+        BackupControls(state.language, onExport, onImport, onPreview)
 
         Surface(color = palette.panel, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, palette.border)) {
             Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
