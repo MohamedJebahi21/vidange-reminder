@@ -1,5 +1,7 @@
 # Vidange Reminder
 
+[![Native app checks](https://github.com/MohamedJebahi21/vidange-reminder/actions/workflows/native-checks.yml/badge.svg)](https://github.com/MohamedJebahi21/vidange-reminder/actions/workflows/native-checks.yml)
+
 A native Android and iOS companion for tracking vehicle oil changes, mileage and maintenance reminders.
 
 [Website](https://mohamedjebahi21.github.io/vidange-reminder/) · [Releases](https://github.com/MohamedJebahi21/vidange-reminder/releases) · [Android 1.1.0 preview](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.1.0-preview.1)
@@ -72,3 +74,7 @@ The Android preview is a debug build intended for evaluation. Download the APK f
 - [Project rules](AGENTS.md)
 
 GitHub Actions runs Android and iOS checks. Review the [workflow results](https://github.com/MohamedJebahi21/vidange-reminder/actions/workflows/native-checks.yml) for the current commit.
+
+## License
+
+Copyright (c) 2026 Mohamed Jebahi. All rights reserved. The code is public to read, but you may not copy, modify or republish the app without written permission. You may install the builds from [Releases](https://github.com/MohamedJebahi21/vidange-reminder/releases) for personal use. See [LICENSE](LICENSE).
