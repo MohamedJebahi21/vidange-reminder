@@ -39,12 +39,17 @@ jobs:
           trap 'rm -f "$VIDANGE_KEYSTORE_PATH"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$VIDANGE_KEYSTORE_PATH"
           bash ./gradlew testDebugUnitTest verifyReleaseSigning assembleRelease signedReleaseBundle
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/release/*.apk
       - name: Publish release artifacts
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Tag already exists; choose a new version tag."
+            exit 1
+          fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "Release already exists; choose a new version tag."
             exit 1
