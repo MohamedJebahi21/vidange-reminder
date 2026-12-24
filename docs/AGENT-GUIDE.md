@@ -1,6 +1,6 @@
 # Agent engineering guide
 
-Read `AGENTS.md` for mandatory project rules, `docs/APPLICATION-AUDIT.md` for the original findings and `IMPLEMENTATION-PLAN.md` for implementation status and verification limits.
+Read `AGENTS.md` for mandatory project rules, `docs/APPLICATION-AUDIT.md` for the original findings and `docs/IMPLEMENTATION-PLAN.md` for implementation status and verification limits.
 
 ## Product and ownership
 
@@ -69,4 +69,4 @@ Before a production release, verify both platform builds, complete device accept
 
 ## Handoff
 
-Record the changed files, test commands and results, unverified platform checks, and any remaining release blockers. Use `docs/APPLICATION-AUDIT.md` as the current findings list. `TODO.md` contains historical migration notes.
+Record the changed files, test commands and results, unverified platform checks, and any remaining release blockers. Use `docs/APPLICATION-AUDIT.md` as the current findings list. `docs/MIGRATION-NOTES.md` contains historical migration notes.
