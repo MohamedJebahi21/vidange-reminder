@@ -202,8 +202,8 @@ enum LocalReminderPlanner {
         let sorted = plans.sorted(by: ordered)
         guard sorted.count > limit else { return sorted }
         var vehicles = Set<String>()
-        let first = Array(sorted.filter { vehicles.insert($0.vehicleId).inserted }.prefix(limit))
-        let reserved = Set(first.map(\.key))
-        return (first + sorted.filter { !reserved.contains($0.key) }.prefix(limit - first.count)).sorted(by: ordered)
+        let reservedPlans = Array(sorted.filter { vehicles.insert($0.vehicleId).inserted }.prefix(limit))
+        let reserved = Set(reservedPlans.map(\.key))
+        return (reservedPlans + Array(sorted.filter { !reserved.contains($0.key) }.prefix(limit - reservedPlans.count))).sorted(by: ordered)
     }
 }
