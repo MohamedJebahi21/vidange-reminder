@@ -24,7 +24,7 @@ Android source paths in the table are relative to `android/app/src/main/java/com
 
 The dashboard service queue orders non-electric vehicles by maintenance status, remaining days, remaining mileage and ID. Statistics group recorded service costs by vehicle. Both calculations live in the platform maintenance calculators and have regression tests.
 
-The native palettes use navy surfaces, teal actions and blue highlights. Keep light and dark tokens aligned across platforms and use the same colors in `docs/site.css` for the public site.
+The native palettes use slate surfaces, teal actions and blue highlights. Keep semantic light and dark tokens aligned across platforms. Review `docs/site.css` for the public site palette when changing brand colors.
 
 1. Identify the user flow and its equivalent on the other platform. Check the audit for known differences.
 2. Keep date math and reminder decisions deterministic. Use explicit dates and time zones in tests. Cover month ends, leap years, due days, multiple vehicles and disabled reminders.
