@@ -3,5 +3,5 @@
   "private": true,
   "type": "module",
   "scripts": { "test": "node rls.test.mjs" },
-  "devDependencies": { "@electric-sql/pglite": "0.6.3" }
+  "devDependencies": { "@electric-sql/pglite": "0.6.4" }
 }
