@@ -1,6 +1,6 @@
 # Release guide
 
-Current public preview [1.1.0](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.1.0-preview.1) includes an Android debug APK. See [release notes](RELEASE-NOTES-1.1.0.md). The unreleased source is 1.2.0. iOS has no public installable distribution.
+Current public preview [1.2.0](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.2.0-preview.1) includes an optimized, test-signed local-only Android APK. See [release notes](RELEASE-NOTES-1.2.0.md). iOS has no public installable distribution.
 
 ## Verification
 
@@ -13,7 +13,7 @@ Current public preview [1.1.0](https://github.com/MohamedJebahi21/vidange-remind
 
 ## Android distribution
 
-The current public APK is a debug preview. Production distribution requires the project owner's established signing identity. A production build signed with a different identity cannot update the preview in place.
+The current public APK is a test-signed preview. Production distribution requires the project owner's established signing identity. A production build signed with a different identity cannot update the preview in place.
 
 Increment the version in `android/app/build.gradle.kts`. With the owner's release configuration available locally, build the intended release APK using `assembleRelease` and the Play Store bundle using `signedReleaseBundle`. Confirm that the APK is signed and installs on a physical device before attaching it to a versioned GitHub release. Keep signing material outside the repository.
 
