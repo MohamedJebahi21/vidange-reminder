@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,6 +77,7 @@ import com.vidangereminder.app.ui.theme.LocalVidangePalette
 import java.util.Locale
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun SettingsScreen(
     state: AppState,
     copy: AppCopy,
@@ -89,6 +92,7 @@ internal fun SettingsScreen(
     onOpenCloud: () -> Unit,
 ) {
     val palette = LocalVidangePalette.current
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     var pendingCurrency by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -100,24 +104,31 @@ internal fun SettingsScreen(
         SettingsNavRow(copy.statistics, Icons.Rounded.BarChart, onOpenStats)
         SettingsNavRow(when (state.language) { AppLanguage.FR -> "Compte et synchronisation"; AppLanguage.EN -> "Account & sync"; AppLanguage.AR -> "الحساب والمزامنة" }, Icons.Rounded.Shield, onOpenCloud)
         BackupControls(state.language, onExport, onImport, onPreview)
+        SettingsNavRow(when (state.language) { AppLanguage.FR -> "Confidentialité"; AppLanguage.EN -> "Privacy policy"; AppLanguage.AR -> "سياسة الخصوصية" }, Icons.Rounded.Shield) {
+            runCatching { uriHandler.openUri("https://mohamedjebahi21.github.io/vidange-reminder/privacy.html") }
+        }
+        SettingsNavRow(when (state.language) { AppLanguage.FR -> "Assistance"; AppLanguage.EN -> "Support"; AppLanguage.AR -> "الدعم" }, Icons.Rounded.Shield) {
+            runCatching { uriHandler.openUri("https://github.com/MohamedJebahi21/vidange-reminder/issues") }
+        }
 
         Surface(color = palette.panel, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, palette.border)) {
             Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(copy.theme, color = palette.textPrimary, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(selected = state.theme == ThemeMode.SYSTEM, onClick = { onTheme(ThemeMode.SYSTEM) }, label = { Text(when (state.language) { AppLanguage.FR -> "Système"; AppLanguage.EN -> "System"; AppLanguage.AR -> "النظام" }) })
                     FilterChip(selected = state.theme == ThemeMode.DARK, onClick = { onTheme(ThemeMode.DARK) }, label = { Text(copy.dark) })
                     FilterChip(selected = state.theme == ThemeMode.LIGHT, onClick = { onTheme(ThemeMode.LIGHT) }, label = { Text(copy.light) })
                 }
 
                 Text(copy.language, color = palette.textPrimary, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     AppLanguage.entries.forEach { lang ->
                         FilterChip(selected = state.language == lang, onClick = { onLanguage(lang) }, label = { Text(lang.displayName) })
                     }
                 }
 
                 Text(copy.currency, color = palette.textPrimary, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("TND", "EUR", "USD").forEach { cur ->
                         FilterChip(selected = state.currency == cur, onClick = {
                             if (cur != state.currency && state.records.any { it.cost != null }) pendingCurrency = cur else onCurrency(cur)
@@ -151,6 +162,7 @@ internal fun CloudAccountScreen(
     onSignIn: (String, String) -> Unit,
     onResetPassword: (String) -> Unit,
     onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit,
     onSync: () -> Unit,
     onUseCloud: () -> Unit,
     onMerge: () -> Unit,
@@ -163,6 +175,7 @@ internal fun CloudAccountScreen(
     var password by remember { mutableStateOf("") }
     var registering by remember { mutableStateOf(false) }
     var confirmCloud by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val localVehicleCount = state.vehicles.size
     val localRecordCount = state.records.size
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -183,9 +196,17 @@ internal fun CloudAccountScreen(
                         Button(onClick = { onUpdatePassword(password); password = "" }, enabled = !cloud.busy && password.length >= 6) { Text(t("Enregistrer le mot de passe", "Save new password", "حفظ كلمة المرور")) }
                     }
                     cloud.lastSyncMessage?.let { Text(cloudMessage(it, state.language), color = palette.textMuted) }
+                    Text(t("Modifications en attente : ${cloud.pendingCount}", "Pending changes: ${cloud.pendingCount}", "التغييرات المعلقة: ${cloud.pendingCount}"), color = palette.textMuted)
+                    cloud.lastSyncMillis?.let { timestamp ->
+                        val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(timestamp))
+                        Text(t("Dernière synchronisation : $date", "Last sync: $date", "آخر مزامنة: $date"), color = palette.textMuted)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(onClick = onSync, enabled = cloud.configured && !cloud.busy, modifier = Modifier.weight(1f)) { Text(t("Synchroniser", "Sync now", "مزامنة الآن")) }
                         OutlinedButton(onClick = onSignOut, enabled = !cloud.busy, modifier = Modifier.weight(1f)) { Text(t("Se déconnecter", "Sign out", "تسجيل الخروج")) }
+                    }
+                    TextButton(onClick = { confirmDelete = true }, enabled = !cloud.busy) {
+                        Text(t("Supprimer le compte", "Delete account", "حذف الحساب"), color = palette.danger)
                     }
                 }
             }
@@ -247,6 +268,13 @@ internal fun CloudAccountScreen(
         cloud.message?.let { Text(cloudMessage(it, state.language), color = palette.accent) }
         if (cloud.busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally), color = palette.accent)
     }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text(t("Supprimer le compte ?", "Delete account?", "حذف الحساب؟")) },
+        text = { Text(t("Le compte et ses données synchronisées seront supprimés définitivement.", "Your account and synced data will be permanently deleted.", "سيتم حذف حسابك وبياناتك المتزامنة نهائيًا.")) },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onDeleteAccount() }) { Text(t("Supprimer", "Delete", "حذف"), color = palette.danger) } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(copyFor(state.language).cancel) } },
+    )
     if (confirmCloud) AlertDialog(
         onDismissRequest = { confirmCloud = false },
         title = { Text(t("Charger le cloud ?", "Load cloud data?", "تحميل البيانات السحابية؟")) },
@@ -316,6 +344,14 @@ internal fun RemindersScreen(
     val notificationsBlocked = remember(permissionRefresh) {
         !com.vidangereminder.app.notifications.ReminderScheduler.canNotify(context)
     }
+    val coverage = remember(state) {
+        val eligible = state.vehicles.count {
+            it.fuel != com.vidangereminder.app.model.FuelType.ELECTRIC && it.kmInterval > 0 && it.monthInterval > 0 &&
+                it.id !in state.disabledReminderVehicleIds
+        }
+        val planned = com.vidangereminder.app.domain.ReminderPlanner.planReminders(state).map { it.vehicleId }.distinct().size
+        planned to eligible
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -358,6 +394,11 @@ internal fun RemindersScreen(
             AppLanguage.FR -> "Jusqu’à 60 rappels sont planifiés. Les véhicules les plus proches de leur échéance sont prioritaires."
             AppLanguage.EN -> "Up to 60 reminders are scheduled. Each vehicle’s next reminder is prioritized."
             AppLanguage.AR -> "تتم جدولة ما يصل إلى 60 تذكيرًا مع إعطاء الأولوية للتذكير التالي لكل سيارة."
+        }, color = palette.textMuted)
+        if (state.reminders.localEnabled) Text(when (state.language) {
+            AppLanguage.FR -> "Planification pour ${coverage.first} véhicule(s) sur ${coverage.second}. Le kilométrage dépend de vos saisies."
+            AppLanguage.EN -> "Plans cover ${coverage.first} of ${coverage.second} vehicles. Mileage depends on your updates."
+            AppLanguage.AR -> "تغطي الخطط ${coverage.first} من ${coverage.second} سيارة. تعتمد المسافة على تحديثاتك."
         }, color = palette.textMuted)
         Surface(color = palette.panel, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, palette.border)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

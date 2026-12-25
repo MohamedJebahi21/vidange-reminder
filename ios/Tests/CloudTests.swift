@@ -32,8 +32,8 @@ private final class FakeCloud: CloudTransport {
         let identity = table == "app_settings" ? "user_id" : "id"
         if method == "GET" {
             let list = Array(rows[table, default: [:]].values).sorted { $0.text(identity) < $1.text(identity) }
-            let offset = Int(query["offset"] ?? "0") ?? 0
-            return try JSONEncoder().encode(Array(list.dropFirst(offset).prefix(500)))
+            let cursor = query[identity].flatMap { $0.hasPrefix("gt.") ? String($0.dropFirst(3)) : nil }
+            return try JSONEncoder().encode(Array(list.filter { cursor == nil || $0.text(identity) > cursor! }.prefix(500)))
         }
         var row = body!
         let id = row.text(identity)

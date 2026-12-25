@@ -88,6 +88,24 @@ enum MaintenanceCalculator {
         }
     }
 
+    static func serviceReport(vehicle: Vehicle, state: AppState) -> String {
+        func label(_ fr: String, _ en: String, _ ar: String) -> String { state.language.text(fr, en, ar) }
+        var lines = ["\(vehicle.name) · \(vehicle.brand) \(vehicle.model) (\(vehicle.year))",
+            "\(label("Kilométrage", "Mileage", "المسافة")): \(vehicle.currentMileage) km"]
+        if vehicle.fuel != .electric {
+            let next = summary(for: vehicle, records: state.records)
+            lines.append("\(label("Prochaine vidange", "Next oil change", "تغيير الزيت القادم")): \(CalendarDay.string(from: next.nextDate)) · \(next.nextMileage) km")
+        }
+        lines.append(label("Historique", "Service history", "سجل الصيانة"))
+        for record in state.records.filter({ $0.vehicleId == vehicle.id }).sorted(by: { $0.date > $1.date }) {
+            var line = "\(CalendarDay.string(from: record.date)) · \(record.mileage) km"
+            if !record.oilType.isEmpty { line += " · \(record.oilType)" }
+            if let cost = record.cost { line += " · \(cost) \(state.currency)" }
+            lines.append(line)
+        }
+        return lines.joined(separator: "\n")
+    }
+
     static func summary(
         for vehicle: Vehicle,
         records: [MaintenanceRecord],

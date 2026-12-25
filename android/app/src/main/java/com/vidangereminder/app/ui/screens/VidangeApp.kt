@@ -213,6 +213,7 @@ fun VidangeApp(viewModel: MainViewModel) {
                             },
                             onUpdateMileage = { activeSheet = SheetMode.MILEAGE },
                             onViewHistory = { currentView = AppView.HISTORY },
+                            onViewVehicles = { currentView = AppView.VEHICLES },
                             onSelectVehicle = { id -> viewModel.submitLocal({ viewModel.selectVehicle(id) }) },
                         )
                         AppView.VEHICLES -> VehiclesScreen(
@@ -288,6 +289,7 @@ fun VidangeApp(viewModel: MainViewModel) {
                             onSignIn = viewModel::signIn,
                             onResetPassword = viewModel::requestPasswordReset,
                             onSignOut = viewModel::signOut,
+                            onDeleteAccount = viewModel::deleteAccount,
                             onSync = viewModel::syncNow,
                             onUseCloud = viewModel::chooseCloudData,
                             onMerge = viewModel::mergeLocalData,

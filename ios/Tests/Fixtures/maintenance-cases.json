@@ -1,0 +1,6 @@
+[
+  {"name":"month end","created":"2025-01-31","today":"2025-02-01","current":9000,"months":1,"interval":10000,"records":[],"nextDate":"2025-02-28","nextMileage":10000,"status":"APPROACHING"},
+  {"name":"leap year","created":"2024-01-31","today":"2024-02-01","current":0,"months":1,"interval":10000,"records":[],"nextDate":"2024-02-29","nextMileage":10000,"status":"APPROACHING"},
+  {"name":"same day highest mileage","created":"2025-01-01","today":"2025-05-30","current":2100,"months":1,"interval":10000,"records":[{"id":"r1","date":"2025-05-30","mileage":1800},{"id":"r2","date":"2025-05-30","mileage":2000}],"nextDate":"2025-06-30","nextMileage":12000,"status":"UP_TO_DATE"},
+  {"name":"mileage due","created":"2025-01-01","today":"2025-01-02","current":10000,"months":6,"interval":10000,"records":[],"nextDate":"2025-07-01","nextMileage":10000,"status":"OVERDUE"}
+]

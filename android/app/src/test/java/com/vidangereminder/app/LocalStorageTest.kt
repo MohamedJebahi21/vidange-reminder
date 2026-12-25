@@ -8,6 +8,18 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class LocalStorageTest {
+    @Test fun encryptedFilesReadLegacyAndRejectTampering() {
+        val key = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val codec = com.vidangereminder.app.data.AesFileCodec { key }
+        val original = "{\"vehicles\":[]}"
+        val encrypted = codec.encode(original)
+        org.junit.Assert.assertFalse(encrypted.contains("vehicles"))
+        org.junit.Assert.assertEquals(original, codec.decode(encrypted))
+        org.junit.Assert.assertEquals(original, codec.decode(original))
+        val bytes = java.util.Base64.getDecoder().decode(encrypted.removePrefix("VR1:"))
+        bytes[bytes.lastIndex] = (bytes.last().toInt() xor 1).toByte()
+        org.junit.Assert.assertTrue(runCatching { codec.decode("VR1:" + java.util.Base64.getEncoder().encodeToString(bytes)) }.isFailure)
+    }
     @get:Rule val folder = TemporaryFolder()
 
     private fun sample(): AppState {

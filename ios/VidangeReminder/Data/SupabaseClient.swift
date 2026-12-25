@@ -145,6 +145,14 @@ final class SupabaseClient {
         // A failed remote revocation must not prevent local logout when offline.
         if let current { _ = try? await transport.request("POST", "/auth/v1/logout", token: current.accessToken, body: nil, prefer: nil) }
     }
+
+    func deleteAccount() async throws -> String {
+        guard let session = try await validSession() else { throw CloudError.invalid("Sign in again to delete your account") }
+        _ = try await transport.request("POST", "/functions/v1/delete-account", token: session.accessToken, body: nil, prefer: nil)
+        try storage.clear()
+        try? storage.clearProof()
+        return session.userId
+    }
     func validSession() async throws -> CloudSession? {
         if let task = refreshTask { return try await task.value }
         guard let current = try storage.load() else { return nil }

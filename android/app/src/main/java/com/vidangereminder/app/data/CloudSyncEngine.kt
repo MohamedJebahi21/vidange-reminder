@@ -23,7 +23,9 @@ class CloudSyncEngine(private val api: SupabaseDataApi, private val journal: Syn
         val state = stateFrom(preview.rows, AppState())
         com.vidangereminder.app.domain.Validation.state(state)
         journal.resetToRemote(userId)
-        preview.rows.forEach { (entity, rows) -> rows.forEach { (id, row) -> journal.remember(userId, entity, id, row.optLong("revision")) } }
+        journal.rememberAll(userId, buildMap {
+            preview.rows.forEach { (entity, rows) -> rows.forEach { (id, row) -> put("$entity:$id", row.optLong("revision")) } }
+        })
         journal.rememberLocalSnapshot(userId, state)
         return SyncResult(state, 0, 0)
     }
@@ -89,9 +91,12 @@ class CloudSyncEngine(private val api: SupabaseDataApi, private val journal: Syn
         }
         val pendingKeys = journal.pending(userId).map { "${it.entity}:${it.id}" }.toSet()
         val conflictKeys = journal.conflicts(userId).map { "${it.entity}:${it.id}" }.toSet()
-        remote.forEach { (entity, rows) -> rows.forEach { (id, row) ->
-            if (row.optLong("revision") > 0 && "$entity:$id" !in pendingKeys && "$entity:$id" !in conflictKeys) journal.remember(userId, entity, id, row.optLong("revision"))
-        } }
+        journal.rememberAll(userId, buildMap {
+            remote.forEach { (entity, rows) -> rows.forEach { (id, row) ->
+                val key = "$entity:$id"
+                if (row.optLong("revision") > 0 && key !in pendingKeys && key !in conflictKeys) put(key, row.optLong("revision"))
+            } }
+        })
         return SyncResult(overlayLocalPending(stateFrom(remote, local), userId), journal.conflicts(userId).size, synced)
     }
     suspend fun chooseLocal(userId: String, token: String, conflict: SyncConflict, local: AppState): SyncResult {

@@ -10,13 +10,16 @@ class SupabaseDataApi(private val transport: SupabaseTransport) {
     suspend fun fetchAll(table: String, token: String): List<JSONObject> {
         val identity = if (table == "app_settings") "user_id" else "id"
         val rows = mutableListOf<JSONObject>()
-        var offset = 0
+        var cursor: String? = null
         while (true) {
-            val result = transport.request("GET", "/rest/v1/$table?select=*&order=$identity.asc&limit=500&offset=$offset", token)
+            val after = cursor?.let { "&$identity=gt.${enc(it)}" }.orEmpty()
+            val result = transport.request("GET", "/rest/v1/$table?select=*&order=$identity.asc&limit=500$after", token)
             val array = JSONArray(result)
             rows += (0 until array.length()).map { array.getJSONObject(it) }
             if (array.length() < 500) break
-            offset += array.length()
+            val next = array.getJSONObject(array.length() - 1).optString(identity)
+            check(next.isNotBlank() && next != cursor) { "Cloud pagination did not advance" }
+            cursor = next
         }
         return rows
     }

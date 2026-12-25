@@ -96,7 +96,7 @@ enum FuelType: String, CaseIterable, Codable, Identifiable {
 }
 
 enum ThemeMode: String, Codable {
-    case dark, light
+    case dark, light, system
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         let value = try container.decode(String.self)
@@ -197,7 +197,7 @@ struct AppState: Codable, Equatable {
     var records: [MaintenanceRecord] = []
     var selectedVehicleId: String? = nil
     var reminders: ReminderSettings = ReminderSettings()
-    var theme: ThemeMode = .dark
+    var theme: ThemeMode = .system
     var language: AppLanguage = .fr
     var currency: String = "TND"
     var onboardingDone: Bool = false

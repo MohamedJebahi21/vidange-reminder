@@ -8,6 +8,7 @@ struct CloudAccountView: View {
     @State private var password = ""
     @State private var registering = false
     @State private var confirmCloud = false
+    @State private var confirmDelete = false
     @FocusState private var focusedField: Field?
 
     private func text(_ fr: String, _ en: String, _ ar: String) -> String {
@@ -20,6 +21,14 @@ struct CloudAccountView: View {
             } else if let account = cloud.email {
                 Section(header: Text(text("Compte", "Account", "الحساب"))) {
                     Text(account).textSelection(.enabled)
+                    if let scope = cloud.syncHealth {
+                        Text(text("Modifications en attente : \(scope.pending.count)", "Pending changes: \(scope.pending.count)", "التغييرات المعلقة: \(scope.pending.count)"))
+                            .font(.footnote).foregroundColor(.secondary)
+                        if let last = scope.lastSync {
+                            Text(text("Dernière synchronisation : ", "Last sync: ", "آخر مزامنة: ") + Date(timeIntervalSince1970: last).formatted())
+                                .font(.footnote).foregroundColor(.secondary)
+                        }
+                    }
                     if cloud.recovery {
                         SecureField(text("Nouveau mot de passe", "New password", "كلمة المرور الجديدة"), text: $password)
                             .textContentType(.newPassword).focused($focusedField, equals: .password)
@@ -28,6 +37,7 @@ struct CloudAccountView: View {
                     }
                     Button(text("Synchroniser", "Sync now", "مزامنة الآن")) { cloud.syncNow() }
                     Button(text("Se déconnecter", "Sign out", "تسجيل الخروج")) { cloud.signOut() }
+                    Button(role: .destructive) { confirmDelete = true } label: { Text(text("Supprimer le compte", "Delete account", "حذف الحساب")) }
                 }
             } else {
                 Section(header: Text(registering ? text("Créer un compte", "Create account", "إنشاء حساب") : text("Connexion", "Sign in", "تسجيل الدخول"))) {
@@ -71,6 +81,10 @@ struct CloudAccountView: View {
             if let error = cloud.error { Section { Text(localizedMessage(error, error: true)).foregroundColor(.red); Button(text("Réessayer", "Retry", "إعادة المحاولة")) { cloud.syncNow() } } }
         }
         .scrollDismissesKeyboard(.interactively)
+        .alert(text("Supprimer le compte ?", "Delete account?", "حذف الحساب؟"), isPresented: $confirmDelete) {
+            Button(text("Supprimer", "Delete", "حذف"), role: .destructive) { cloud.deleteAccount() }
+            Button(text("Annuler", "Cancel", "إلغاء"), role: .cancel) {}
+        } message: { Text(text("Le compte et ses données seront supprimés définitivement.", "Your account and synced data will be permanently deleted.", "سيتم حذف حسابك وبياناتك المتزامنة نهائيًا.")) }
         .disabled(cloud.busy)
         .overlay { if cloud.busy { ProgressView().padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
         .navigationTitle(text("Compte et sync", "Account & sync", "الحساب والمزامنة"))
@@ -85,6 +99,8 @@ struct CloudAccountView: View {
         if message.hasPrefix("Check your email") { return text("Vérifiez votre e-mail pour confirmer votre compte.", "", "تحقق من بريدك لتأكيد الحساب.") }
         if message.hasPrefix("If the address") { return text("Un e-mail de réinitialisation a été envoyé si le compte existe.", "", "إذا كان الحساب موجودًا فسيصلك بريد لإعادة التعيين.") }
         if message.hasPrefix("Signed out") { return text("Déconnexion effectuée.", "", "تم تسجيل الخروج.") }
+        if message.hasPrefix("Account deleted online") { return text("Compte supprimé en ligne. Effacez les données de l’application pour retirer les copies locales restantes.", "", "تم حذف الحساب عبر الإنترنت. امسح بيانات التطبيق لإزالة النسخ المحلية المتبقية.") }
+        if message.hasPrefix("Account deleted") { return text("Compte supprimé.", "", "تم حذف الحساب.") }
         if message.hasPrefix("Password updated") { return text("Mot de passe modifié.", "", "تم تحديث كلمة المرور.") }
         if message.contains("conflict") { return text("Des conflits nécessitent votre attention.", "", "توجد تعارضات تحتاج إلى مراجعة.") }
         return text("Synchronisation terminée.", "", "اكتملت المزامنة.")

@@ -54,6 +54,14 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section { NavigationLink { CloudAccountView() } label: { Label(store.state.language.text("Compte", "Account", "الحساب"), systemImage: "person.crop.circle") } }
+                Section {
+                    Link(destination: URL(string: "https://mohamedjebahi21.github.io/vidange-reminder/privacy.html")!) {
+                        Label(store.state.language.text("Confidentialité", "Privacy policy", "سياسة الخصوصية"), systemImage: "hand.raised")
+                    }
+                    Link(destination: URL(string: "https://github.com/MohamedJebahi21/vidange-reminder/issues")!) {
+                        Label(store.state.language.text("Assistance", "Support", "الدعم"), systemImage: "questionmark.circle")
+                    }
+                }
                 Section(store.state.language.text("Sauvegarde", "Backup", "نسخة احتياطية")) {
                     Button(store.state.language.text("Exporter", "Export backup", "تصدير نسخة احتياطية")) {
                         do { document = BackupDocument(data: try store.exportBackup()); exporting = true }
@@ -63,6 +71,7 @@ struct SettingsView: View {
                 }
                 Section(header: Text(store.state.language.text("Apparence", "Appearance", "المظهر"))) {
                     Picker(store.state.language.text("Thème", "Theme", "المظهر"), selection: store.binding(\.theme)) {
+                        Text(store.state.language.text("Système", "System", "النظام")).tag(ThemeMode.system)
                         Text(store.state.language.text("Sombre", "Dark", "داكن")).tag(ThemeMode.dark)
                         Text(store.state.language.text("Clair", "Light", "فاتح")).tag(ThemeMode.light)
                     }
@@ -85,6 +94,17 @@ struct SettingsView: View {
                         "Up to 60 reminders are scheduled. Each vehicle’s next reminder is prioritized.",
                         "تتم جدولة ما يصل إلى 60 تذكيرًا مع إعطاء الأولوية للتذكير التالي لكل سيارة."))
                         .font(.footnote).foregroundColor(.secondary)
+                    if store.state.reminders.localEnabled {
+                        let eligible = store.state.vehicles.filter {
+                            $0.fuel != .electric && $0.kmInterval > 0 && $0.monthInterval > 0 &&
+                                !(store.state.disabledReminderVehicleIds?.contains($0.id) ?? false)
+                        }.count
+                        let planned = Set(LocalReminderPlanner.plan(state: store.state).map(\.vehicleId)).count
+                        Text(store.state.language.text("Planification pour \(planned) véhicule(s) sur \(eligible). Le kilométrage dépend de vos saisies.",
+                            "Plans cover \(planned) of \(eligible) vehicles. Mileage depends on your updates.",
+                            "تغطي الخطط \(planned) من \(eligible) سيارة. تعتمد المسافة على تحديثاتك."))
+                            .font(.footnote).foregroundColor(.secondary)
+                    }
                     Toggle(store.state.language.text("Notifications locales", "Local notifications", "الإشعارات المحلية"), isOn: store.binding(\.reminders.localEnabled))
                     Toggle(store.state.language.text("Rappel hebdomadaire du kilométrage", "Weekly mileage prompt", "تذكير أسبوعي بالمسافة"),
                            isOn: Binding(get: { store.state.reminders.mileagePrompts ?? false },

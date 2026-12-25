@@ -46,6 +46,12 @@ class CloudSyncTest {
             val query = path.substringAfter('?', "").split('&').map { it.split('=', limit = 2) }.filter { it.size == 2 }.associate { it[0] to java.net.URLDecoder.decode(it[1], "UTF-8") }
             val identity = if (table == "app_settings") "user_id" else "id"
             if (method == "GET") {
+                val cursor = query[identity]?.takeIf { it.startsWith("gt.") }?.removePrefix("gt.")
+                if (cursor != null || query["order"] != null) {
+                    val limit = query["limit"]?.toIntOrNull() ?: 500
+                    val page = data.values.sortedBy { it.optString(identity) }.filter { cursor == null || it.optString(identity) > cursor }.take(limit)
+                    return JSONArray(page).toString()
+                }
                 val id = query[identity]?.removePrefix("eq.")
                 val found = if (id == null) data.values.toList() else listOfNotNull(data[id])
                 val offset = query["offset"]?.toIntOrNull() ?: 0

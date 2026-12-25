@@ -21,6 +21,8 @@ data class VidangePalette(
     val accent: Color,
     val accentOn: Color,
     val accentSoft: Color,
+    val success: Color,
+    val successSoft: Color,
     val highlight: Color,
     val warning: Color,
     val warningSoft: Color,
@@ -31,49 +33,54 @@ data class VidangePalette(
 )
 
 val DarkPalette = VidangePalette(
-    background = Color(0xFF101C20),
-    panel = Color(0xFF192A30),
-    panelElevated = Color(0xFF22363C),
-    border = Color(0xFF344B53),
-    textPrimary = Color(0xFFF1F6F5),
-    textMuted = Color(0xFFAEC1C4),
-    accent = Color(0xFF73D8BC),
-    accentOn = Color(0xFF102A24),
-    accentSoft = Color(0x2673D8BC),
-    highlight = Color(0xFF91B9E8),
+    background = Color(0xFF111318),
+    panel = Color(0xFF1C2028),
+    panelElevated = Color(0xFF252A34),
+    border = Color(0xFF363D49),
+    textPrimary = Color(0xFFF3F5FA),
+    textMuted = Color(0xFFB1BACB),
+    accent = Color(0xFF8AB8FF),
+    accentOn = Color(0xFF102340),
+    accentSoft = Color(0x268AB8FF),
+    success = Color(0xFF75D9AD),
+    successSoft = Color(0x2675D9AD),
+    highlight = Color(0xFFB8A9FF),
     warning = Color(0xFFFFC178),
     warningSoft = Color(0x26FFC178),
     danger = Color(0xFFFF929C),
     dangerSoft = Color(0x26FF929C),
-    navBar = Color(0xF2192A30),
-    track = Color(0xFF344B53),
+    navBar = Color(0xF21C2028),
+    track = Color(0xFF363D49),
 )
 
 val LightPalette = VidangePalette(
-    background = Color(0xFFF2F5F2),
-    panel = Color(0xFFFCFDFC),
-    panelElevated = Color(0xFFE4EFEB),
-    border = Color(0xFFCADAD5),
-    textPrimary = Color(0xFF182E30),
-    textMuted = Color(0xFF4D6566),
-    accent = Color(0xFF006B58),
+    background = Color(0xFFF5F6F9),
+    panel = Color(0xFFFFFFFF),
+    panelElevated = Color(0xFFEDF1F8),
+    border = Color(0xFFD5DBE5),
+    textPrimary = Color(0xFF192333),
+    textMuted = Color(0xFF526075),
+    accent = Color(0xFF005BC4),
     accentOn = Color(0xFFFFFFFF),
-    accentSoft = Color(0x1A006B58),
-    highlight = Color(0xFF315EA8),
+    accentSoft = Color(0x1A005BC4),
+    success = Color(0xFF08734D),
+    successSoft = Color(0x1A08734D),
+    highlight = Color(0xFF6550B8),
     warning = Color(0xFF925000),
     warningSoft = Color(0x1FE6A34C),
     danger = Color(0xFFB4233C),
     dangerSoft = Color(0x1FB4233C),
     navBar = Color(0xF0FFFFFF),
-    track = Color(0xFFCADAD5),
+    track = Color(0xFFD5DBE5),
 )
 
 val LocalVidangePalette = staticCompositionLocalOf { DarkPalette }
 
 @Composable
 fun VidangeTheme(themeMode: ThemeMode, content: @Composable () -> Unit) {
-    val palette = if (themeMode == ThemeMode.DARK) DarkPalette else LightPalette
-    val colorScheme = if (themeMode == ThemeMode.DARK) {
+    val dark = themeMode == ThemeMode.DARK || (themeMode == ThemeMode.SYSTEM && androidx.compose.foundation.isSystemInDarkTheme())
+    val palette = if (dark) DarkPalette else LightPalette
+    val colorScheme = if (dark) {
         darkColorScheme(
             primary = palette.accent,
             onPrimary = palette.accentOn,

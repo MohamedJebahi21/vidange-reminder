@@ -38,8 +38,8 @@ android {
         applicationId = "com.vidangereminder.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseValue("SUPABASE_URL")))
         buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(supabaseValue("SUPABASE_ANON_KEY")))
@@ -82,6 +82,8 @@ android {
         buildConfig = true
     }
 
+    sourceSets.getByName("test").resources.directories.add(rootProject.file("../ios/Tests/Fixtures").path)
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -110,6 +112,9 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
 val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
