@@ -4,7 +4,7 @@
 
 A native Android and iOS companion for tracking vehicle oil changes, mileage and maintenance reminders.
 
-[Website](https://mohamedjebahi21.github.io/vidange-reminder/) · [Releases](https://github.com/MohamedJebahi21/vidange-reminder/releases) · [Android 1.1.0 preview](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.1.0-preview.1)
+[Website](https://mohamedjebahi21.github.io/vidange-reminder/) · [Releases](https://github.com/MohamedJebahi21/vidange-reminder/releases) · [Android 1.2.0 preview](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.2.0-preview.1)
 
 ## Features
 
@@ -62,7 +62,7 @@ The Swift package tests cover shared domain and cloud model logic. The workspace
 
 ## Downloads
 
-The Android preview is a debug build intended for evaluation. Download the APK from the [1.1.0 preview release](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.1.0-preview.1). Production Android and iOS distribution require the owner's established signing and distribution accounts.
+The Android preview is an optimized, test-signed local-only build intended for evaluation. Cloud sync is disabled. Download the APK from the [1.2.0 preview release](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.2.0-preview.1). Production Android and iOS distribution require the owner's established signing and distribution accounts.
 
 ## Documentation
 

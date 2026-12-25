@@ -1,6 +1,6 @@
 # Vidange Reminder 1.2.0
 
-Unreleased source version. Public downloads remain the [1.1.0 Android preview](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.1.0-preview.1) until a signed release is published.
+The [1.2.0 Android preview](https://github.com/MohamedJebahi21/vidange-reminder/releases/tag/v1.2.0-preview.1) is an optimized, test-signed local-only APK. It uses the same certificate as the 1.1.0 preview. A production Play release requires owner signing and acceptance checks.
 
 ## Changes
 
